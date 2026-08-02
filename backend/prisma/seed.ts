@@ -1,0 +1,335 @@
+import { PrismaClient } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  console.log('🌱 Seeding initial data...');
+
+  // ─── 1. System Tenant ─────────────────────────────────────────────────────
+  const tenant = await prisma.tenant.upsert({
+    where: { slug: 'system-tenant' },
+    update: {},
+    create: {
+      name: 'System Tenant',
+      slug: 'system-tenant',
+      domain: 'system.localhost',
+      isActive: true,
+    },
+  });
+  console.log(`✔ System Tenant: ${tenant.name} (${tenant.id})`);
+
+  // ─── 2. Acme Corp Demo Tenant ─────────────────────────────────────────────
+  const acmeTenant = await prisma.tenant.upsert({
+    where: { slug: 'acme' },
+    update: {},
+    create: {
+      name: 'Acme Corp',
+      slug: 'acme',
+      domain: 'acme.hrms.com',
+      plan: 'Enterprise',
+      isActive: true,
+    },
+  });
+  console.log(`✔ Demo Tenant:   ${acmeTenant.name} (${acmeTenant.id})`);
+
+  // ─── 3. Permissions ───────────────────────────────────────────────────────
+  const permissionsData = [
+    { name: 'View Tenants',       code: 'tenant.view',      description: 'View tenant nodes and workspace details' },
+    { name: 'Create Tenant',      code: 'tenant.create',    description: 'Provision new tenant nodes' },
+    { name: 'Update Tenant',      code: 'tenant.update',    description: 'Modify tenant parameters' },
+    { name: 'Delete Tenant',      code: 'tenant.delete',    description: 'Delete tenant nodes' },
+    { name: 'Manage Roles',       code: 'role.manage',      description: 'Manage roles and permission maps' },
+    { name: 'Manage Licenses',    code: 'license.manage',   description: 'Manage plan customiser limits' },
+    { name: 'Update Settings',    code: 'settings.update',  description: 'Modify platform settings' },
+    { name: 'Export Audit Logs',  code: 'audit.export',     description: 'Export audit logs' },
+    { name: 'Read Telemetry',     code: 'monitoring.read',  description: 'View CPU/RAM diagnostics telemetry' },
+    { name: 'Assign Employee Leaves', code: 'leave.assign', description: 'Assign leave types (e.g. Sick Leave) to employees and set total allowed days' },
+  ];
+
+  const permissionsList = [];
+  for (const perm of permissionsData) {
+    const p = await prisma.permission.upsert({
+      where: { code: perm.code },
+      update: {},
+      create: perm,
+    });
+    permissionsList.push(p);
+  }
+
+  // ─── 4. Roles ─────────────────────────────────────────────────────────────
+  const superAdminRole = await prisma.role.upsert({
+    where: { code: 'super_admin' },
+    update: { tenantId: null },
+    create: {
+      tenantId: null,
+      name: 'Super Administrator',
+      code: 'super_admin',
+      description: 'Unrestricted platform-wide access',
+    },
+  });
+
+  const adminRole = await prisma.role.upsert({
+    where: { code: 'admin' },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      name: 'Administrator',
+      code: 'admin',
+      description: 'Full administrative access',
+    },
+  });
+
+  for (const role of [superAdminRole, adminRole]) {
+    for (const perm of permissionsList) {
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: perm.id } },
+        update: {},
+        create: { roleId: role.id, permissionId: perm.id },
+      });
+    }
+  }
+
+  // ─── 5. Users ─────────────────────────────────────────────────────────────
+  const adminHash = await bcrypt.hash('Admin@123', 10);
+
+  let superAdmin = await prisma.user.findFirst({
+    where: { email: 'superadmin@system.com' },
+  });
+  if (!superAdmin) {
+    superAdmin = await prisma.user.create({
+      data: {
+        tenantId: null,
+        email: 'superadmin@system.com',
+        passwordHash: adminHash,
+        isActive: true,
+      },
+    });
+  } else {
+    superAdmin = await prisma.user.update({
+      where: { id: superAdmin.id },
+      data: { tenantId: null },
+    });
+  }
+
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: superAdmin.id, roleId: superAdminRole.id } },
+    update: {},
+    create: { userId: superAdmin.id, roleId: superAdminRole.id },
+  });
+
+  let acmeAdmin = await prisma.user.findFirst({
+    where: { email: 'admin@acme.com' },
+  });
+  if (!acmeAdmin) {
+    acmeAdmin = await prisma.user.create({
+      data: {
+        tenantId: acmeTenant.id,
+        email: 'admin@acme.com',
+        passwordHash: adminHash,
+        isActive: true,
+      },
+    });
+  } else {
+    acmeAdmin = await prisma.user.update({
+      where: { id: acmeAdmin.id },
+      data: { tenantId: acmeTenant.id },
+    });
+  }
+
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: acmeAdmin.id, roleId: adminRole.id } },
+    update: {},
+    create: { userId: acmeAdmin.id, roleId: adminRole.id },
+  });
+
+  // ─── 6. Acme Corp Company Admin Domain Entities ───────────────────────────
+  const existingDept = await prisma.department.findFirst({ where: { tenantId: acmeTenant.id } });
+  if (!existingDept) {
+    // Departments
+    const engDept = await prisma.department.create({
+      data: { tenantId: acmeTenant.id, name: 'Engineering', code: 'ENG', costCenter: 'CC-101' },
+    });
+    const hrDept = await prisma.department.create({
+      data: { tenantId: acmeTenant.id, name: 'Human Resources', code: 'HR', costCenter: 'CC-102' },
+    });
+    const salesDept = await prisma.department.create({
+      data: { tenantId: acmeTenant.id, name: 'Sales & Marketing', code: 'SLS', costCenter: 'CC-103' },
+    });
+
+    // Designations
+    const desigLead = await prisma.designation.create({
+      data: { tenantId: acmeTenant.id, title: 'Lead Software Architect', code: 'ENG-01', grade: 'L5' },
+    });
+    const desigMgr = await prisma.designation.create({
+      data: { tenantId: acmeTenant.id, title: 'Senior HR Operations Manager', code: 'HR-01', grade: 'L4' },
+    });
+    const desigExec = await prisma.designation.create({
+      data: { tenantId: acmeTenant.id, title: 'Enterprise Account Executive', code: 'SLS-01', grade: 'L3' },
+    });
+
+    // Branches
+    const mainBranch = await prisma.branch.create({
+      data: { tenantId: acmeTenant.id, name: 'San Francisco HQ', city: 'San Francisco', country: 'USA', isHeadquarters: true },
+    });
+    const nyBranch = await prisma.branch.create({
+      data: { tenantId: acmeTenant.id, name: 'New York Office', city: 'New York', country: 'USA', isHeadquarters: false },
+    });
+
+    // Employees
+    const emp1 = await prisma.employee.create({
+      data: {
+        tenantId: acmeTenant.id,
+        employeeId: 'EMP-1001',
+        firstName: 'Sarah',
+        lastName: 'Jenkins',
+        email: 'sarah.j@acme.com',
+        phone: '+1 415 555 0192',
+        joiningDate: new Date('2022-03-15'),
+        departmentId: hrDept.id,
+        designationId: desigMgr.id,
+        branchId: mainBranch.id,
+        salary: 125000,
+        status: 'Active',
+      },
+    });
+
+    const emp2 = await prisma.employee.create({
+      data: {
+        tenantId: acmeTenant.id,
+        employeeId: 'EMP-1002',
+        firstName: 'Alex',
+        lastName: 'Rivera',
+        email: 'alex.r@acme.com',
+        phone: '+1 415 555 0184',
+        joiningDate: new Date('2023-01-10'),
+        departmentId: engDept.id,
+        designationId: desigLead.id,
+        branchId: mainBranch.id,
+        salary: 160000,
+        status: 'Active',
+      },
+    });
+
+    const emp3 = await prisma.employee.create({
+      data: {
+        tenantId: acmeTenant.id,
+        employeeId: 'EMP-1003',
+        firstName: 'David',
+        lastName: 'Chen',
+        email: 'david.c@acme.com',
+        phone: '+1 212 555 0177',
+        joiningDate: new Date('2024-06-01'),
+        departmentId: salesDept.id,
+        designationId: desigExec.id,
+        branchId: nyBranch.id,
+        salary: 95000,
+        status: 'Active',
+      },
+    });
+
+    // Attendance
+    const todayStr = new Date().toISOString().split('T')[0];
+    await prisma.attendance.createMany({
+      data: [
+        { tenantId: acmeTenant.id, employeeId: emp1.id, date: todayStr, checkIn: '08:55 AM', checkOut: '05:30 PM', status: 'Present' },
+        { tenantId: acmeTenant.id, employeeId: emp2.id, date: todayStr, checkIn: '09:15 AM', checkOut: '06:10 PM', status: 'Late' },
+        { tenantId: acmeTenant.id, employeeId: emp3.id, date: todayStr, checkIn: '09:00 AM', checkOut: '05:45 PM', status: 'Present' },
+      ],
+    });
+
+    // Leave Requests
+    await prisma.leaveRequest.create({
+      data: {
+        tenantId: acmeTenant.id,
+        employeeId: emp2.id,
+        leaveType: 'Casual',
+        startDate: todayStr,
+        endDate: todayStr,
+        daysCount: 1,
+        reason: 'Personal family matter',
+        status: 'Pending',
+      },
+    });
+
+    // Holidays
+    await prisma.holiday.createMany({
+      data: [
+        { tenantId: acmeTenant.id, title: 'Labor Day', date: '2026-09-07', isMandatory: true },
+        { tenantId: acmeTenant.id, title: 'Thanksgiving Day', date: '2026-11-26', isMandatory: true },
+        { tenantId: acmeTenant.id, title: 'Christmas Day', date: '2026-12-25', isMandatory: true },
+      ],
+    });
+
+    // Shifts
+    await prisma.shift.createMany({
+      data: [
+        { tenantId: acmeTenant.id, name: 'General Day Shift', startTime: '09:00 AM', endTime: '06:00 PM', breakDuration: 60 },
+        { tenantId: acmeTenant.id, name: 'APAC Shift', startTime: '06:00 AM', endTime: '03:00 PM', breakDuration: 45 },
+      ],
+    });
+
+    // Payroll Config
+    await prisma.payrollConfig.upsert({
+      where: { tenantId: acmeTenant.id },
+      update: {},
+      create: { tenantId: acmeTenant.id, basicPercentage: 50, hraPercentage: 30, pfEnabled: true, esiEnabled: true, taxSlabType: 'New Regime' },
+    });
+
+    // Assets
+    await prisma.asset.createMany({
+      data: [
+        { tenantId: acmeTenant.id, name: 'MacBook Pro 16" M3 Max', category: 'Laptop', serialNumber: 'MBP-2026-091', status: 'Assigned', assignedToId: emp2.id },
+        { tenantId: acmeTenant.id, name: 'Dell UltraSharp 32" 4K', category: 'Monitor', serialNumber: 'DEL-8821-X', status: 'Assigned', assignedToId: emp1.id },
+        { tenantId: acmeTenant.id, name: 'iPhone 15 Pro Max', category: 'Mobile', serialNumber: 'IPH-9912-A', status: 'Available' },
+      ],
+    });
+
+    // Documents
+    await prisma.document.createMany({
+      data: [
+        { tenantId: acmeTenant.id, title: 'Acme Employee Handbook 2026.pdf', category: 'Handbook', fileUrl: '/docs/handbook.pdf', fileSize: '2.4 MB' },
+        { tenantId: acmeTenant.id, title: 'Information Security & NDA Policy.pdf', category: 'Policy', fileUrl: '/docs/sec_policy.pdf', fileSize: '1.1 MB' },
+      ],
+    });
+
+    // Job Openings
+    await prisma.jobOpening.createMany({
+      data: [
+        { tenantId: acmeTenant.id, title: 'Senior Full Stack Engineer', departmentId: engDept.id, vacancies: 3, status: 'Open' },
+        { tenantId: acmeTenant.id, title: 'HR Generalist', departmentId: hrDept.id, vacancies: 1, status: 'Open' },
+      ],
+    });
+
+    // Helpdesk Ticket
+    await prisma.helpdeskTicket.create({
+      data: { tenantId: acmeTenant.id, ticketNumber: 'TICK-4091', subject: 'Second Monitor Setup Request', category: 'IT', priority: 'Medium', status: 'Open' },
+    });
+
+    // Announcements
+    await prisma.announcement.create({
+      data: { tenantId: acmeTenant.id, title: 'Q3 All-Hands Company Meeting', content: 'Join us live this Thursday at 10 AM PST for Q3 product roadmap announcements.', category: 'Event' },
+    });
+
+    // Tenant Branding
+    await prisma.tenantBranding.upsert({
+      where: { tenantId: acmeTenant.id },
+      update: {},
+      create: { tenantId: acmeTenant.id, companyName: 'Acme Corporation', primaryColor: '#4f46e5', secondaryColor: '#06b6d4' },
+    });
+  }
+
+  console.log('✔ Acme Corp Company Admin sample data seeded!');
+  console.log('\n✅ Seeding completed successfully.\n');
+  console.log('  Super Admin   →  superadmin@system.com  /  Admin@123');
+  console.log('  Acme Admin    →  admin@acme.com        /  Admin@123');
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

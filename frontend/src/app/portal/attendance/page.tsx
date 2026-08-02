@@ -1,0 +1,337 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PortalApiService } from '@/services/PortalApiService';
+import { useNotificationStore } from '@/stores/useNotificationStore';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  Clock,
+  Play,
+  Square,
+  Utensils,
+  Coffee,
+  Calendar,
+  CheckCircle2,
+  AlertCircle,
+  Timer,
+  History,
+  Briefcase,
+  Layers,
+} from 'lucide-react';
+
+function formatMinutes(mins: number = 0): string {
+  if (!mins || mins <= 0) return '0h 0m';
+  const hours = Math.floor(mins / 60);
+  const minutes = mins % 60;
+  if (hours === 0) return `${minutes}m`;
+  return `${hours}h ${minutes}m`;
+}
+
+export default function AttendancePage() {
+  const addToast = useNotificationStore((state) => state.addToast);
+  const [dashboard, setDashboard] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [isClocking, setIsClocking] = useState(false);
+
+  const loadAttendanceData = async () => {
+    try {
+      const [dash, hist] = await Promise.all([
+        PortalApiService.getDashboard(),
+        PortalApiService.getAttendanceHistory(),
+      ]);
+      setDashboard(dash);
+      setHistory(hist);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  useEffect(() => {
+    loadAttendanceData();
+  }, []);
+
+  const handleClockIn = async () => {
+    setIsClocking(true);
+    try {
+      await PortalApiService.clockIn();
+      addToast({ type: 'success', title: 'Clocked In', message: 'Work session started successfully.' });
+      await loadAttendanceData();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Clock In Failed', message: err.response?.data?.message || err.message });
+    } finally {
+      setIsClocking(false);
+    }
+  };
+
+  const handleClockOut = async () => {
+    setIsClocking(true);
+    try {
+      await PortalApiService.clockOut();
+      addToast({ type: 'success', title: 'Clocked Out', message: 'Work session ended. Total daily hours saved.' });
+      await loadAttendanceData();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Clock Out Failed', message: err.response?.data?.message || err.message });
+    } finally {
+      setIsClocking(false);
+    }
+  };
+
+  const handleStartBreak = async (type: 'LUNCH' | 'SHORT_BREAK') => {
+    setIsClocking(true);
+    try {
+      await PortalApiService.startBreak(type);
+      addToast({
+        type: 'info',
+        title: `${type === 'LUNCH' ? 'Lunch Break' : 'Short Break'} Started`,
+        message: 'Enjoy your break. Click End Break when you return.',
+      });
+      await loadAttendanceData();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Break Start Failed', message: err.response?.data?.message || err.message });
+    } finally {
+      setIsClocking(false);
+    }
+  };
+
+  const handleEndBreak = async () => {
+    setIsClocking(true);
+    try {
+      await PortalApiService.endBreak();
+      addToast({ type: 'success', title: 'Break Ended', message: 'Welcome back! Work session resumed.' });
+      await loadAttendanceData();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'End Break Failed', message: err.response?.data?.message || err.message });
+    } finally {
+      setIsClocking(false);
+    }
+  };
+
+  const currentStatus = dashboard?.attendance?.currentStatus || (dashboard?.attendance?.clockedIn ? 'CLOCKED_IN' : 'CLOCKED_OUT');
+  const todaySessions = dashboard?.attendance?.sessions || [];
+  const todayBreaks = dashboard?.attendance?.breaks || [];
+  const totalWorkMins = dashboard?.attendance?.totalWorkMinutes || 0;
+  const totalBreakMins = dashboard?.attendance?.totalBreakMinutes || 0;
+  const netMins = Math.max(0, totalWorkMins - totalBreakMins);
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        title="Time & Attendance Terminal"
+        description="Assigned shift tracking, multi-session clock-in/out, lunch & short break logging, and daily hours history."
+      />
+
+      {/* Main Terminal Widget */}
+      <div className="p-6 md:p-8 bg-slate-900 border border-slate-800 rounded-3xl space-y-6 shadow-2xl">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 font-bold flex items-center justify-center shrink-0">
+              <Clock className="h-7 w-7" />
+            </div>
+            <div>
+              <div className="flex items-center gap-3">
+                <h3 className="text-lg font-extrabold text-white">Daily Attendance Control</h3>
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-bold font-mono border ${
+                    currentStatus === 'CLOCKED_IN'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30 animate-pulse'
+                      : currentStatus === 'ON_BREAK'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/30 animate-pulse'
+                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  {currentStatus === 'CLOCKED_IN' ? '● CLOCKED IN' : currentStatus === 'ON_BREAK' ? '☕ ON BREAK' : '○ CLOCKED OUT'}
+                </span>
+              </div>
+              <div className="text-xs text-slate-400 mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <span>Shift Schedule: <strong className="text-white font-mono">{dashboard?.attendance?.shiftHours || '09:00 AM - 06:00 PM'}</strong> ({dashboard?.attendance?.shiftName || 'General Shift'})</span>
+                <span className="text-amber-300 font-semibold flex items-center gap-1.5 bg-amber-500/10 px-2.5 py-0.5 rounded-lg border border-amber-500/30">
+                  <Utensils className="h-3.5 w-3.5 text-amber-400" />
+                  Lunch Break: <strong className="font-mono text-amber-200">{dashboard?.attendance?.lunchBreakTime || 'Flexible (Take anytime • 60 min allocated)'}</strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Buttons Terminal */}
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+            {currentStatus === 'CLOCKED_OUT' && (
+              <Button
+                onClick={handleClockIn}
+                disabled={isClocking}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-2 min-h-[42px] px-6 rounded-xl shadow-lg"
+              >
+                <Play className="h-4 w-4" /> Clock In
+              </Button>
+            )}
+
+            {currentStatus === 'CLOCKED_IN' && (
+              <>
+                <Button
+                  onClick={() => handleStartBreak('LUNCH')}
+                  disabled={isClocking}
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs gap-2 min-h-[42px] px-4 rounded-xl"
+                >
+                  <Utensils className="h-4 w-4" /> Start Lunch Break
+                </Button>
+                <Button
+                  onClick={() => handleStartBreak('SHORT_BREAK')}
+                  disabled={isClocking}
+                  variant="outline"
+                  className="border-slate-700 text-slate-200 hover:bg-slate-800 font-bold text-xs gap-2 min-h-[42px] px-4 rounded-xl"
+                >
+                  <Coffee className="h-4 w-4 text-amber-400" /> Short Break
+                </Button>
+                <Button
+                  onClick={handleClockOut}
+                  disabled={isClocking}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-xl shadow-lg"
+                >
+                  <Square className="h-4 w-4" /> Clock Out
+                </Button>
+              </>
+            )}
+
+            {currentStatus === 'ON_BREAK' && (
+              <>
+                <Button
+                  onClick={handleEndBreak}
+                  disabled={isClocking}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-2 min-h-[42px] px-6 rounded-xl shadow-lg animate-bounce"
+                >
+                  <Play className="h-4 w-4" /> End Break & Resume Work
+                </Button>
+                <Button
+                  onClick={handleClockOut}
+                  disabled={isClocking}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-2 min-h-[42px] px-4 rounded-xl"
+                >
+                  <Square className="h-4 w-4" /> Clock Out for Day
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Summary Hours Cards Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+            <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Gross Work Hours</p>
+            <p className="text-xl font-mono font-extrabold text-white">{formatMinutes(totalWorkMins)}</p>
+            <p className="text-[10px] text-slate-500">{todaySessions.length} session(s) recorded today</p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+            <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Total Break Time</p>
+            <p className="text-xl font-mono font-extrabold text-amber-400">{formatMinutes(totalBreakMins)}</p>
+            <p className="text-[10px] text-slate-500">{todayBreaks.length} break(s) taken today</p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+            <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Net Active Working Hours</p>
+            <p className="text-xl font-mono font-extrabold text-emerald-400">{formatMinutes(netMins)}</p>
+            <p className="text-[10px] text-slate-500">Gross time minus break durations</p>
+          </div>
+        </div>
+
+        {/* Today's Multi-Session & Break Timeline */}
+        {(todaySessions.length > 0 || todayBreaks.length > 0) && (
+          <div className="pt-4 border-t border-slate-800 space-y-3">
+            <h4 className="text-xs font-bold text-slate-300 flex items-center gap-2">
+              <History className="h-3.5 w-3.5 text-indigo-400" /> Today's Punch Sessions & Break Log
+            </h4>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {todaySessions.map((sess: any, idx: number) => (
+                <div key={sess.id || idx} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between">
+                  <div>
+                    <p className="font-bold text-white">Work Session #{idx + 1}</p>
+                    <p className="text-[10px] text-slate-400 font-mono">
+                      {sess.checkIn} → {sess.checkOut || 'Active Now'}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-emerald-400">
+                    {sess.durationMinutes ? `${sess.durationMinutes}m` : 'In Progress'}
+                  </span>
+                </div>
+              ))}
+
+              {todayBreaks.map((brk: any, idx: number) => (
+                <div key={brk.id || idx} className="p-3 rounded-xl bg-slate-950 border border-amber-900/40 flex items-center justify-between">
+                  <div>
+                    <p className="font-bold text-amber-400 flex items-center gap-1">
+                      {brk.type === 'LUNCH' ? <Utensils className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
+                      {brk.type === 'LUNCH' ? 'Lunch Break' : 'Short Break'}
+                    </p>
+                    <p className="text-[10px] text-slate-400 font-mono">
+                      {brk.breakStart} → {brk.breakEnd || 'Active Break'}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-amber-300">
+                    {brk.durationMinutes ? `${brk.durationMinutes}m` : 'On Break'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Attendance History Table */}
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <Calendar className="h-4 w-4 text-indigo-400" /> Attendance History & Logs (60 Days)
+        </h3>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs text-slate-300">
+            <thead className="bg-slate-950 text-slate-400 uppercase tracking-wider font-bold text-[10px]">
+              <tr>
+                <th className="p-3.5 rounded-l-xl">Date</th>
+                <th className="p-3.5">First Check In</th>
+                <th className="p-3.5">Final Check Out</th>
+                <th className="p-3.5">Total Hours</th>
+                <th className="p-3.5">Break Time</th>
+                <th className="p-3.5">Status</th>
+                <th className="p-3.5 rounded-r-xl">Regularized</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {history.map((record) => (
+                <tr key={record.id} className="hover:bg-slate-800/40">
+                  <td className="p-3.5 font-mono font-bold text-white">{record.date}</td>
+                  <td className="p-3.5 font-mono text-emerald-400">{record.checkIn || '--:--'}</td>
+                  <td className="p-3.5 font-mono text-rose-400">{record.checkOut || '--:--'}</td>
+                  <td className="p-3.5 font-mono font-bold text-white">
+                    {formatMinutes(record.totalWorkMinutes || 0)}
+                  </td>
+                  <td className="p-3.5 font-mono text-amber-400">
+                    {formatMinutes(record.totalBreakMinutes || 0)}
+                  </td>
+                  <td className="p-3.5">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                      {record.status}
+                    </span>
+                  </td>
+                  <td className="p-3.5">
+                    {record.regularized ? (
+                      <span className="text-emerald-400 font-bold flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Yes</span>
+                    ) : (
+                      <span className="text-slate-500 font-mono">No</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {history.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-6 text-center text-slate-500">No attendance history logs recorded.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

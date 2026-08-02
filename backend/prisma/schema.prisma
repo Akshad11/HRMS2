@@ -1,0 +1,496 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Tenant {
+  id           String    @id @default(uuid()) @db.Uuid
+  name         String
+  slug         String    @unique
+  domain       String?   @unique
+  plan         String    @default("Enterprise")
+  maxUsers     Int       @default(100) @map("max_users")
+  maxStorageGb Int       @default(50) @map("max_storage_gb")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+  
+  users             User[]
+  roles             Role[]
+  auditLogs         AuditLog[]
+  employees         Employee[]
+  departments       Department[]
+  designations      Designation[]
+  branches          Branch[]
+  attendances       Attendance[]
+  leaveRequests     LeaveRequest[]
+  leaveAllocations  LeaveAllocation[]
+  holidays          Holiday[]
+  shifts            Shift[]
+  payrollConfigs    PayrollConfig[]
+  assets            Asset[]
+  documents         Document[]
+  jobOpenings       JobOpening[]
+  performanceReviews PerformanceReview[]
+  helpdeskTickets   HelpdeskTicket[]
+  tenantBrandings   TenantBranding[]
+  announcements     Announcement[]
+  timesheets        Timesheet[]
+
+  @@index([slug])
+  @@map("tenants")
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String?   @map("tenant_id") @db.Uuid
+  email              String
+  passwordHash       String    @map("password_hash")
+  isActive           Boolean   @default(true) @map("is_active")
+  mfaSecret          String?   @map("mfa_secret")
+  isMfaEnabled       Boolean   @default(false) @map("is_mfa_enabled")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
+  createdBy          String?   @map("created_by") @db.Uuid
+  updatedBy          String?   @map("updated_by") @db.Uuid
+
+  tenant             Tenant?   @relation(fields: [tenantId], references: [id])
+  userRoles          UserRole[]
+  employee           Employee?
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([email])
+  @@map("users")
+}
+
+model Role {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String?          @map("tenant_id") @db.Uuid
+  name            String
+  code            String           @unique
+  description     String?
+  isActive        Boolean          @default(true) @map("is_active")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  deletedAt       DateTime?        @map("deleted_at")
+  createdBy       String?          @map("created_by") @db.Uuid
+  updatedBy       String?          @map("updated_by") @db.Uuid
+
+  tenant          Tenant?          @relation(fields: [tenantId], references: [id])
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String           @unique
+  code            String           @unique
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at")
+  
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String?  @map("tenant_id") @db.Uuid
+  userId        String?  @map("user_id") @db.Uuid
+  action        String
+  resource      String
+  resourceId    String?  @map("resource_id")
+  oldValues     Json?    @map("old_values")
+  newValues     Json?    @map("new_values")
+  ipAddress     String?  @map("ip_address")
+  userAgent     String?  @map("user_agent")
+  correlationId String   @map("correlation_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant        Tenant?  @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, action])
+  @@index([correlationId])
+  @@map("audit_logs")
+}
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  name        String
+  code        String
+  costCenter  String?  @map("cost_center")
+  permissions String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employees   Employee[]
+  jobOpenings JobOpening[]
+
+  @@index([tenantId])
+  @@map("departments")
+}
+
+model Designation {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  title       String
+  code        String
+  grade       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employees   Employee[]
+
+  @@index([tenantId])
+  @@map("designations")
+}
+
+model Branch {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  name        String
+  city        String
+  country     String   @default("USA")
+  isHeadquarters Boolean @default(false) @map("is_headquarters")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employees   Employee[]
+
+  @@index([tenantId])
+  @@map("branches")
+}
+
+model Employee {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  userId        String?   @unique @map("user_id") @db.Uuid
+  employeeId    String    @map("employee_id")
+  firstName     String    @map("first_name")
+  lastName      String    @map("last_name")
+  email         String
+  phone         String?
+  joiningDate   DateTime  @map("joining_date")
+  status        String    @default("Active") // Active, OnLeave, Terminated
+  departmentId  String?   @map("department_id") @db.Uuid
+  designationId String?   @map("designation_id") @db.Uuid
+  branchId      String?   @map("branch_id") @db.Uuid
+  managerId     String?   @map("manager_id") @db.Uuid
+  shiftId       String?   @map("shift_id") @db.Uuid
+  salary        Float?    @default(0)
+  avatar        String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user               User?               @relation(fields: [userId], references: [id])
+  department         Department?         @relation(fields: [departmentId], references: [id])
+  designation        Designation?        @relation(fields: [designationId], references: [id])
+  branch             Branch?             @relation(fields: [branchId], references: [id])
+  shift              Shift?              @relation(fields: [shiftId], references: [id])
+  manager            Employee?           @relation("EmployeeManager", fields: [managerId], references: [id])
+  subordinates       Employee[]          @relation("EmployeeManager")
+  attendances        Attendance[]
+  leaveRequests      LeaveRequest[]
+  leaveAllocations   LeaveAllocation[]
+  assets             Asset[]
+  documents          Document[]
+  performanceReviews PerformanceReview[]
+  timesheets         Timesheet[]
+
+  @@index([tenantId])
+  @@map("employees")
+}
+
+model Attendance {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  employeeId  String   @map("employee_id") @db.Uuid
+  date        String
+  checkIn     String?  @map("check_in")
+  checkOut    String?  @map("check_out")
+  status            String   @default("Present") // Present, Late, HalfDay, Absent, OnLeave
+  regularized       Boolean  @default(false)
+  sessions          Json?
+  breaks            Json?
+  totalWorkMinutes  Int?     @default(0) @map("total_work_minutes")
+  totalBreakMinutes Int?     @default(0) @map("total_break_minutes")
+  currentStatus     String?  @default("CLOCKED_OUT") @map("current_status")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("attendances")
+}
+
+model LeaveRequest {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  employeeId  String   @map("employee_id") @db.Uuid
+  leaveType   String   @map("leave_type") // Paid, Sick, Casual, Maternity
+  startDate   String   @map("start_date")
+  endDate     String   @map("end_date")
+  daysCount   Int      @default(1) @map("days_count")
+  status      String   @default("Pending") // Pending, Approved, Rejected
+  reason      String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("leave_requests")
+}
+
+model LeaveAllocation {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  leaveType     String   @map("leave_type") // Paid, Sick, Casual, Maternity, etc.
+  allocatedDays Int      @default(0) @map("allocated_days")
+  usedDays      Int      @default(0) @map("used_days")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, employeeId, leaveType])
+  @@index([tenantId, employeeId])
+  @@map("leave_allocations")
+}
+
+model Holiday {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  title       String
+  date        String
+  isMandatory Boolean  @default(true) @map("is_mandatory")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("holidays")
+}
+
+model Shift {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  name          String
+  startTime     String   @map("start_time")
+  endTime       String   @map("end_time")
+  breakDuration Int      @default(60) @map("break_duration")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@index([tenantId])
+  @@map("shifts")
+}
+
+model PayrollConfig {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @unique @map("tenant_id") @db.Uuid
+  basicPercentage Float    @default(50) @map("basic_percentage")
+  hraPercentage   Float    @default(30) @map("hra_percentage")
+  pfEnabled       Boolean  @default(true) @map("pf_enabled")
+  esiEnabled      Boolean  @default(true) @map("esi_enabled")
+  taxSlabType     String   @default("New Regime") @map("tax_slab_type")
+  payCycleDay     Int      @default(30) @map("pay_cycle_day")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("payroll_configs")
+}
+
+model Asset {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  name         String
+  category     String
+  serialNumber String    @map("serial_number")
+  status       String    @default("Assigned") // Assigned, Available, Maintenance
+  assignedToId String?   @map("assigned_to_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedTo Employee? @relation(fields: [assignedToId], references: [id])
+
+  @@index([tenantId])
+  @@map("assets")
+}
+
+model Document {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  title      String
+  category   String   // Policy, Handbook, Contract, Compliance
+  fileUrl    String   @map("file_url")
+  fileSize   String   @default("1.2 MB") @map("file_size")
+  employeeId String?  @map("employee_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee? @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId])
+  @@map("documents")
+}
+
+model JobOpening {
+  id           String      @id @default(uuid()) @db.Uuid
+  tenantId     String      @map("tenant_id") @db.Uuid
+  title        String
+  departmentId String?     @map("department_id") @db.Uuid
+  vacancies    Int         @default(1)
+  status       String      @default("Open") // Open, Interviewing, Closed
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id])
+
+  @@index([tenantId])
+  @@map("job_openings")
+}
+
+model PerformanceReview {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  employeeId  String   @map("employee_id") @db.Uuid
+  reviewer    String
+  rating      Float    @default(4.5)
+  reviewCycle String   @map("review_cycle")
+  status      String   @default("Completed") // Pending, InReview, Completed
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("performance_reviews")
+}
+
+model HelpdeskTicket {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  ticketNumber String   @map("ticket_number")
+  subject      String
+  category     String   // IT, HR, Payroll, Facility
+  priority     String   @default("Medium") // Low, Medium, High, Urgent
+  status       String   @default("Open") // Open, InProgress, Resolved, Closed
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("helpdesk_tickets")
+}
+
+model TenantBranding {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @unique @map("tenant_id") @db.Uuid
+  companyName    String   @map("company_name")
+  primaryColor   String   @default("#4f46e5") @map("primary_color")
+  secondaryColor String   @default("#06b6d4") @map("secondary_color")
+  logoUrl        String?  @map("logo_url")
+  workDays       String   @default("Mon,Tue,Wed,Thu,Fri") @map("work_days")
+  currencySymbol String   @default("$") @map("currency_symbol")
+  currencyCode   String   @default("USD") @map("currency_code")
+  employeeIdFormat String @default("{YY}{DEPT}{NNNN}") @map("employee_id_format")
+  employeeIdCounter Int   @default(1) @map("employee_id_counter")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_brandings")
+}
+
+model Announcement {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  title     String
+  content   String
+  category  String   @default("General") // General, Policy, Event, Alert
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("announcements")
+}
+
+model Timesheet {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  employeeId  String   @map("employee_id") @db.Uuid
+  date        String   // YYYY-MM-DD
+  projectName String   @map("project_name")
+  taskSummary String   @map("task_summary")
+  hoursWorked Float    @default(8.0) @map("hours_worked")
+  status      String   @default("Submitted") // Submitted, Approved, Rejected
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, employeeId, date])
+  @@index([tenantId, date])
+  @@map("timesheets")
+}

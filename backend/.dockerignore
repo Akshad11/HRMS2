@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.gitignore
+README.md
+*.log
+*.md
+.env*
+!.env.example
+coverage
+.nyc_output
+.DS_Store
+data
