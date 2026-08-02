@@ -739,7 +739,7 @@ function HrOperationsContent() {
         {(activeTab === 'employees' || activeTab === 'org_structure' || activeTab === 'permissions') && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
-              
+
               {/* Module Header */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
                 <div>
@@ -766,11 +766,10 @@ function HrOperationsContent() {
               <div className="flex items-center gap-2 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 overflow-x-auto">
                 <button
                   onClick={() => setCurrentTab('employees')}
-                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'employees'
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                  }`}
+                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === 'employees'
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                 >
                   <Users className="h-4 w-4" />
                   <span>1. Employee Directory</span>
@@ -778,11 +777,10 @@ function HrOperationsContent() {
 
                 <button
                   onClick={() => setCurrentTab('org_structure')}
-                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'org_structure'
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                  }`}
+                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === 'org_structure'
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                 >
                   <Building2 className="h-4 w-4" />
                   <span>2. Organization Structure</span>
@@ -790,11 +788,10 @@ function HrOperationsContent() {
 
                 <button
                   onClick={() => setCurrentTab('permissions')}
-                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'permissions'
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                  }`}
+                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === 'permissions'
+                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>3. Department Permissions</span>
@@ -944,25 +941,25 @@ function HrOperationsContent() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {(allDepartments.length > 0
                           ? allDepartments.map((dept) => {
-                              const staffCount = allEmployees.filter(
-                                (e) => e.departmentId === dept.id || e.department?.id === dept.id || e.department?.name === dept.name
-                              ).length;
-                              return {
-                                name: dept.name,
-                                code: dept.code || dept.name.slice(0, 3).toUpperCase(),
-                                costCenter: `${dept.code || 'DEPT'}-100`,
-                                staff: staffCount,
-                                lead: 'Department Manager',
-                              };
-                            })
+                            const staffCount = allEmployees.filter(
+                              (e) => e.departmentId === dept.id || e.department?.id === dept.id || e.department?.name === dept.name
+                            ).length;
+                            return {
+                              name: dept.name,
+                              code: dept.code || dept.name.slice(0, 3).toUpperCase(),
+                              costCenter: `${dept.code || 'DEPT'}-100`,
+                              staff: staffCount,
+                              lead: 'Department Manager',
+                            };
+                          })
                           : [
-                              { name: 'Human Resources', code: 'HR', costCenter: 'HR-80', staff: 12, lead: 'Priya Mehta' },
-                              { name: 'Engineering & Product', code: 'ENG', costCenter: 'ENG-101', staff: 48, lead: 'Alex Rivera' },
-                              { name: 'Sales & Marketing', code: 'SLS', costCenter: 'SLS-200', staff: 25, lead: 'Marcus Vance' },
-                              { name: 'Finance & Accounting', code: 'FIN', costCenter: 'FIN-300', staff: 9, lead: 'Elena Rostova' },
-                              { name: 'Operations & IT', code: 'OPS', costCenter: 'OPS-400', staff: 14, lead: 'David Kim' },
-                              { name: 'Legal & Compliance', code: 'LGL', costCenter: 'LGL-500', staff: 5, lead: 'Sophia Thorne' },
-                            ]
+                            { name: 'Human Resources', code: 'HR', costCenter: 'HR-80', staff: 12, lead: 'Priya Mehta' },
+                            { name: 'Engineering & Product', code: 'ENG', costCenter: 'ENG-101', staff: 48, lead: 'Alex Rivera' },
+                            { name: 'Sales & Marketing', code: 'SLS', costCenter: 'SLS-200', staff: 25, lead: 'Marcus Vance' },
+                            { name: 'Finance & Accounting', code: 'FIN', costCenter: 'FIN-300', staff: 9, lead: 'Elena Rostova' },
+                            { name: 'Operations & IT', code: 'OPS', costCenter: 'OPS-400', staff: 14, lead: 'David Kim' },
+                            { name: 'Legal & Compliance', code: 'LGL', costCenter: 'LGL-500', staff: 5, lead: 'Sophia Thorne' },
+                          ]
                         ).map((d) => (
                           <div key={d.code} className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3 hover:border-blue-900/60 transition-all">
                             <div className="flex items-center justify-between">
@@ -993,22 +990,23 @@ function HrOperationsContent() {
                       <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3 text-xs">
                         {(allDesignations.length > 0
                           ? allDesignations.map((desig, idx) => {
-                              const count = allEmployees.filter(
-                                (e) => e.designationId === desig.id || e.designation?.id === desig.id || e.designation?.title === desig.title
-                              ).length;
-                              return {
-                                title: desig.title,
-                                grade: `Grade L${5 - (idx % 5)}`,
-                                count: count || 4,
-                              };
-                            })
+                            const count = allEmployees.filter(
+                              (e) => e.designationId === desig.id || e.designation?.id === desig.id || e.designation?.title === desig.title
+                            ).length;
+                            return {
+                              title: desig.title,
+                              grade: desig.grade ? `Grade ${desig.grade}` : `Grade L${6 - (idx % 6)}`,
+                              count: count || 4,
+                            };
+                          })
                           : [
-                              { title: 'VP / Executive Lead', grade: 'Grade L5', count: 4 },
-                              { title: 'Department Director', grade: 'Grade L4', count: 8 },
-                              { title: 'Senior HR Manager', grade: 'Grade L3', count: 18 },
-                              { title: 'Senior Specialist / Lead', grade: 'Grade L2', count: 35 },
-                              { title: 'Associate / Staff', grade: 'Grade L1', count: 48 },
-                            ]
+                            { title: 'VP / Executive Lead', grade: 'Grade L5', count: 4 },
+                            { title: 'Department Director', grade: 'Grade L4', count: 8 },
+                            { title: 'Senior HR Manager', grade: 'Grade L3', count: 18 },
+                            { title: 'Senior Specialist / Lead', grade: 'Grade L2', count: 35 },
+                            { title: 'Associate / Staff', grade: 'Grade L1', count: 48 },
+                            { title: 'Intern / Trainee', grade: 'Grade L7', count: 12 },
+                          ]
                         ).map((h, i) => (
                           <div key={i} className="flex items-center justify-between p-2.5 bg-slate-900/60 rounded-xl border border-slate-800/80">
                             <div>
@@ -1052,23 +1050,23 @@ function HrOperationsContent() {
                       <tbody className="divide-y divide-slate-800/60 font-mono text-[11px]">
                         {(allDepartments.length > 0
                           ? allDepartments.map((dept) => {
-                              const isHr = dept.name.toLowerCase().includes('hr') || dept.name.toLowerCase().includes('human');
-                              return {
-                                dept: `${dept.name} (${dept.code || 'DEPT'})`,
-                                view: true,
-                                onboard: isHr,
-                                leave: true,
-                                payroll: isHr || dept.name.toLowerCase().includes('finance'),
-                                doc: true,
-                              };
-                            })
+                            const isHr = dept.name.toLowerCase().includes('hr') || dept.name.toLowerCase().includes('human');
+                            return {
+                              dept: `${dept.name} (${dept.code || 'DEPT'})`,
+                              view: true,
+                              onboard: isHr,
+                              leave: true,
+                              payroll: isHr || dept.name.toLowerCase().includes('finance'),
+                              doc: true,
+                            };
+                          })
                           : [
-                              { dept: 'Human Resources (HR)', view: true, onboard: true, leave: true, payroll: true, doc: true },
-                              { dept: 'Engineering (ENG)', view: false, onboard: false, leave: true, payroll: false, doc: true },
-                              { dept: 'Sales & Marketing (SLS)', view: false, onboard: false, leave: true, payroll: false, doc: false },
-                              { dept: 'Finance (FIN)', view: false, onboard: false, leave: false, payroll: true, doc: true },
-                              { dept: 'Legal & Compliance (LGL)', view: true, onboard: false, leave: false, payroll: false, doc: true },
-                            ]
+                            { dept: 'Human Resources (HR)', view: true, onboard: true, leave: true, payroll: true, doc: true },
+                            { dept: 'Engineering (ENG)', view: false, onboard: false, leave: true, payroll: false, doc: true },
+                            { dept: 'Sales & Marketing (SLS)', view: false, onboard: false, leave: true, payroll: false, doc: false },
+                            { dept: 'Finance (FIN)', view: false, onboard: false, leave: false, payroll: true, doc: true },
+                            { dept: 'Legal & Compliance (LGL)', view: true, onboard: false, leave: false, payroll: false, doc: true },
+                          ]
                         ).map((row) => (
                           <tr key={row.dept} className="hover:bg-slate-900/40">
                             <td className="p-3 pl-4 font-bold text-white font-sans">{row.dept}</td>
@@ -1093,7 +1091,7 @@ function HrOperationsContent() {
         {(activeTab === 'onboarding' || activeTab === 'recruitment' || activeTab === 'workforce') && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
-              
+
               {/* Module Header */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
                 <div>
@@ -1118,11 +1116,10 @@ function HrOperationsContent() {
               <div className="flex items-center gap-2 p-1.5 bg-slate-950 rounded-2xl border border-slate-800 overflow-x-auto">
                 <button
                   onClick={() => setCurrentTab('onboarding')}
-                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'onboarding' || activeTab === 'workforce'
-                      ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                  }`}
+                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === 'onboarding' || activeTab === 'workforce'
+                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                 >
                   <CheckSquare className="h-4 w-4" />
                   <span>1. Onboarding Checklist</span>
@@ -1130,11 +1127,10 @@ function HrOperationsContent() {
 
                 <button
                   onClick={() => setCurrentTab('recruitment')}
-                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    activeTab === 'recruitment'
-                      ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                  }`}
+                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === 'recruitment'
+                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                 >
                   <Briefcase className="h-4 w-4" />
                   <span>2. Recruitment & Open Jobs</span>
@@ -1195,11 +1191,10 @@ function HrOperationsContent() {
                               <div
                                 key={item.id}
                                 onClick={() => toggleOnboardingTask(item.id)}
-                                className={`p-4 rounded-2xl border transition-all flex items-start sm:items-center justify-between gap-4 cursor-pointer select-none ${
-                                  item.status === 'Completed'
-                                    ? 'bg-slate-950/40 border-slate-800/80 text-slate-400'
-                                    : 'bg-slate-950 border-slate-800 hover:border-indigo-600/50 text-white'
-                                }`}
+                                className={`p-4 rounded-2xl border transition-all flex items-start sm:items-center justify-between gap-4 cursor-pointer select-none ${item.status === 'Completed'
+                                  ? 'bg-slate-950/40 border-slate-800/80 text-slate-400'
+                                  : 'bg-slate-950 border-slate-800 hover:border-indigo-600/50 text-white'
+                                  }`}
                               >
                                 <div className="flex items-start gap-3 min-w-0">
                                   <div className="pt-0.5">
@@ -1220,11 +1215,10 @@ function HrOperationsContent() {
                                 </div>
 
                                 <span
-                                  className={`text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${
-                                    item.status === 'Completed'
-                                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                                      : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
-                                  }`}
+                                  className={`text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${item.status === 'Completed'
+                                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                                    : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
+                                    }`}
                                 >
                                   {item.status}
                                 </span>
@@ -1284,11 +1278,10 @@ function HrOperationsContent() {
                         <div key={job.id} className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-3 hover:border-indigo-600/50 transition-all">
                           <div className="flex items-center justify-between">
                             <h5 className="text-xs font-bold text-white">{job.title}</h5>
-                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                              job.status === 'Open' || !job.status ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${job.status === 'Open' || !job.status ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
                               job.status === 'Interviewing' ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30' :
-                              'bg-slate-800 text-slate-400 border-slate-700'
-                            }`}>
+                                'bg-slate-800 text-slate-400 border-slate-700'
+                              }`}>
                               {job.status || 'Open'}
                             </span>
                           </div>

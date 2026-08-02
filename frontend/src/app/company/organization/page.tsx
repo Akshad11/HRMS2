@@ -32,6 +32,7 @@ const GRADE_OPTIONS = [
   { value: 'L4', label: 'L4 - Lead / Staff Specialist' },
   { value: 'L5', label: 'L5 - Senior Professional' },
   { value: 'L6', label: 'L6 - Professional / Associate' },
+  { value: 'L7', label: 'L7 - Intern / Trainee' },
 ];
 
 export default function OrganizationPage() {

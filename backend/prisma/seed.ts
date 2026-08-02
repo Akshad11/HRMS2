@@ -167,6 +167,9 @@ async function main() {
     const desigExec = await prisma.designation.create({
       data: { tenantId: acmeTenant.id, title: 'Enterprise Account Executive', code: 'SLS-01', grade: 'L3' },
     });
+    const desigIntern = await prisma.designation.create({
+      data: { tenantId: acmeTenant.id, title: 'Software Engineering Intern', code: 'ENG-INT', grade: 'L7' },
+    });
 
     // Branches
     const mainBranch = await prisma.branch.create({
