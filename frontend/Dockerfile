@@ -6,8 +6,8 @@ WORKDIR /app
 # Copy package manifests
 COPY package.json package-lock.json ./
 
-# Install ALL dependencies (needed for build)
-RUN npm ci
+# Install all dependencies (dev + prod required for build)
+RUN npm install
 
 # ─── Stage 2: Builder ─────────────────────────────────────────────────────────
 FROM node:22-alpine AS builder

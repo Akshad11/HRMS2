@@ -44,10 +44,10 @@ export function getDynamicBaseUrl(): string {
   if (typeof window !== 'undefined' && window.location.hostname) {
     const host = window.location.hostname;
     if (host !== 'localhost' && host !== '127.0.0.1') {
-      return `http://${host}:5000/api/v1`;
+      return `http://${host}:30004/api/v1`;
     }
   }
-  return 'http://localhost:5000/api/v1';
+  return 'http://localhost:30004/api/v1';
 }
 
 // Create axios client
