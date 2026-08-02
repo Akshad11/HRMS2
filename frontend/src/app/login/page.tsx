@@ -17,8 +17,8 @@ export default function EmployeeLoginPage() {
   const login = useUserStore((state) => state.login);
   const addToast = useNotificationStore((state) => state.addToast);
 
-  const [email, setEmail] = useState('john.doe@acme.com');
-  const [password, setPassword] = useState('User@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [showMfa, setShowMfa] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
@@ -151,18 +151,7 @@ export default function EmployeeLoginPage() {
           </div>
         </div>
 
-        {/* Demo Credentials Info */}
-        {!showMfa && (
-          <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-800/40 text-xs leading-relaxed text-emerald-200 select-none space-y-1.5">
-            <div className="flex items-center gap-2 font-bold text-emerald-400">
-              <UserCheck className="h-4 w-4" />
-              <span>Employee Portal Access</span>
-            </div>
-            <p className="text-[11px] text-slate-300">
-              Enter your assigned work email and password to access your employee profile, attendance, leave requests, and payroll records.
-            </p>
-          </div>
-        )}
+
 
         {showMfa ? (
           <form onSubmit={handleMfaVerify} className="space-y-4">

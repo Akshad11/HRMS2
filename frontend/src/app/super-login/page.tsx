@@ -8,7 +8,7 @@ import { useNotificationStore } from '@/stores/useNotificationStore';
 import { AuthenticationService } from '@/services/AuthenticationService';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Lock, Mail, ShieldAlert, Key, UserCheck, Building } from 'lucide-react';
+import { Lock, Mail, Key, UserCheck, Building2 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function SuperAdminLoginPage() {
@@ -17,8 +17,8 @@ export default function SuperAdminLoginPage() {
   const login = useUserStore((state) => state.login);
   const addToast = useNotificationStore((state) => state.addToast);
 
-  const [email, setEmail] = useState('superadmin@system.com');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [showMfa, setShowMfa] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
@@ -99,7 +99,7 @@ export default function SuperAdminLoginPage() {
         addToast({
           type: 'error',
           title: 'Access Denied',
-          message: 'Access Denied: Employees and Tenant Admins are not permitted to log in to the Super Admin Portal. Please use the appropriate portal.',
+          message: 'Access Denied: Employees and Tenant Admins are not permitted to log in to the Super Admin Portal.',
         });
         return;
       }
@@ -108,10 +108,10 @@ export default function SuperAdminLoginPage() {
         user: {
           id: profile.id,
           email: profile.email,
-          name: profile.name,
+          name: profile.name || profile.email,
           role: profile.role,
-          permissions: profile.permissions,
-          tenantId: profile.tenantId,
+          permissions: profile.permissions || [],
+          tenantId: profile.tenantId || '',
         },
         accessToken,
         refreshToken,
@@ -120,10 +120,10 @@ export default function SuperAdminLoginPage() {
       addToast({
         type: 'success',
         title: 'Super Admin Verified',
-        message: `Welcome back, ${profile.name}!`,
+        message: `Welcome back, ${profile.name || profile.email}!`,
       });
-      
-      router.push('/');
+
+      router.push('/tenants');
     } catch (err: any) {
       addToast({
         type: 'error',
@@ -136,16 +136,11 @@ export default function SuperAdminLoginPage() {
   if (!mounted) return null;
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-6"
-      style={{ background: settings.branding.loginBackground }}
-    >
-      <div className="w-full max-w-md bg-card/90 backdrop-blur-md border border-border shadow-2xl rounded-2xl p-8 space-y-6 text-foreground transition-all duration-300">
-        
-        {/* Branding Header */}
+    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+      <div className="w-full max-w-md space-y-6 p-8 rounded-2xl bg-card border border-border shadow-xl">
         <div className="text-center space-y-2">
-          <div className="inline-flex h-14 w-14 rounded-full bg-primary/10 border border-primary/20 items-center justify-center text-4xl shadow-inner">
-            {settings.branding.loginLogo}
+          <div className="inline-flex items-center justify-center p-3 rounded-full bg-primary/10 text-primary">
+            <Building2 className="h-8 w-8" />
           </div>
           <h2 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
             {settings.branding.appName}
@@ -154,20 +149,6 @@ export default function SuperAdminLoginPage() {
             Super Admin Console • Platform Infrastructure
           </p>
         </div>
-
-        {/* Demo Credentials Info */}
-        {!showMfa && (
-          <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/15 text-xs leading-relaxed text-muted-foreground select-none space-y-1">
-            <div className="flex items-center gap-2 font-bold text-foreground">
-              <ShieldAlert className="h-4 w-4 text-primary" />
-              <span>Super Admin Credentials</span>
-            </div>
-            <p className="text-[11px]">
-              Email: <code className="font-mono text-foreground font-bold">superadmin@system.com</code><br />
-              Password: <code className="font-mono text-foreground font-bold">Admin@123</code>
-            </p>
-          </div>
-        )}
 
         {showMfa ? (
           <form onSubmit={handleMfaVerify} className="space-y-4">
@@ -260,7 +241,7 @@ export default function SuperAdminLoginPage() {
             </Link>
             <span className="text-muted-foreground/40">•</span>
             <Link href="/admin/login" className="text-indigo-500 hover:text-indigo-400 font-medium flex items-center gap-1 hover:underline">
-              <Building className="h-3.5 w-3.5" /> Admin Portal
+              <Building2 className="h-3.5 w-3.5" /> Admin Portal
             </Link>
           </div>
         </div>

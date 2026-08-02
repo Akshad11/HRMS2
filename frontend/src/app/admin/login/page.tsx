@@ -17,8 +17,8 @@ export default function AdminLoginPage() {
   const login = useUserStore((state) => state.login);
   const addToast = useNotificationStore((state) => state.addToast);
 
-  const [email, setEmail] = useState('admin@acme.com');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [showMfa, setShowMfa] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
@@ -156,19 +156,7 @@ export default function AdminLoginPage() {
           </div>
         </div>
 
-        {/* Demo Credentials Info */}
-        {!showMfa && (
-          <div className="p-3.5 rounded-2xl bg-indigo-950/60 border border-indigo-800/60 text-xs leading-relaxed text-indigo-200 select-none space-y-1.5">
-            <div className="flex items-center gap-2 font-bold text-white">
-              <ShieldCheck className="h-4 w-4 text-indigo-400" />
-              <span>Company Admin Demo Credentials</span>
-            </div>
-            <p className="text-[11px] text-indigo-300">
-              Email: <code className="font-mono text-white font-bold">admin@acme.com</code><br />
-              Password: <code className="font-mono text-white font-bold">Admin@123</code>
-            </p>
-          </div>
-        )}
+
 
         {showMfa ? (
           <form onSubmit={handleMfaVerify} className="space-y-4">

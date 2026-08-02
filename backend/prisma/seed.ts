@@ -35,15 +35,15 @@ async function main() {
 
   // ─── 3. Permissions ───────────────────────────────────────────────────────
   const permissionsData = [
-    { name: 'View Tenants',       code: 'tenant.view',      description: 'View tenant nodes and workspace details' },
-    { name: 'Create Tenant',      code: 'tenant.create',    description: 'Provision new tenant nodes' },
-    { name: 'Update Tenant',      code: 'tenant.update',    description: 'Modify tenant parameters' },
-    { name: 'Delete Tenant',      code: 'tenant.delete',    description: 'Delete tenant nodes' },
-    { name: 'Manage Roles',       code: 'role.manage',      description: 'Manage roles and permission maps' },
-    { name: 'Manage Licenses',    code: 'license.manage',   description: 'Manage plan customiser limits' },
-    { name: 'Update Settings',    code: 'settings.update',  description: 'Modify platform settings' },
-    { name: 'Export Audit Logs',  code: 'audit.export',     description: 'Export audit logs' },
-    { name: 'Read Telemetry',     code: 'monitoring.read',  description: 'View CPU/RAM diagnostics telemetry' },
+    { name: 'View Tenants', code: 'tenant.view', description: 'View tenant nodes and workspace details' },
+    { name: 'Create Tenant', code: 'tenant.create', description: 'Provision new tenant nodes' },
+    { name: 'Update Tenant', code: 'tenant.update', description: 'Modify tenant parameters' },
+    { name: 'Delete Tenant', code: 'tenant.delete', description: 'Delete tenant nodes' },
+    { name: 'Manage Roles', code: 'role.manage', description: 'Manage roles and permission maps' },
+    { name: 'Manage Licenses', code: 'license.manage', description: 'Manage plan customiser limits' },
+    { name: 'Update Settings', code: 'settings.update', description: 'Modify platform settings' },
+    { name: 'Export Audit Logs', code: 'audit.export', description: 'Export audit logs' },
+    { name: 'Read Telemetry', code: 'monitoring.read', description: 'View CPU/RAM diagnostics telemetry' },
     { name: 'Assign Employee Leaves', code: 'leave.assign', description: 'Assign leave types (e.g. Sick Leave) to employees and set total allowed days' },
   ];
 
@@ -94,13 +94,13 @@ async function main() {
   const adminHash = await bcrypt.hash('Admin@123', 10);
 
   let superAdmin = await prisma.user.findFirst({
-    where: { email: 'superadmin@system.com' },
+    where: { email: 'akshad.dhole14@gmail.com' },
   });
   if (!superAdmin) {
     superAdmin = await prisma.user.create({
       data: {
         tenantId: null,
-        email: 'superadmin@system.com',
+        email: 'akshad.dhole14@gmail.com',
         passwordHash: adminHash,
         isActive: true,
       },
@@ -321,7 +321,7 @@ async function main() {
 
   console.log('✔ Acme Corp Company Admin sample data seeded!');
   console.log('\n✅ Seeding completed successfully.\n');
-  console.log('  Super Admin   →  superadmin@system.com  /  Admin@123');
+  console.log('  Super Admin   →  akshad.dhole14@gmail.com  /  Admin@123');
   console.log('  Acme Admin    →  admin@acme.com        /  Admin@123');
 }
 

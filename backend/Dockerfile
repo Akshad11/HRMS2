@@ -18,9 +18,6 @@ RUN npx prisma generate
 # Compile TypeScript → dist/
 RUN npm run build
 
-# Remove dev dependencies for the production image
-RUN npm prune --production
-
 # ─── Stage 2: Runner ──────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner
 
