@@ -18,21 +18,22 @@ async function bootstrap() {
 
   app.use(helmet());
   
-  const corsOrigins = config.get<string[]>('app.corsOrigins');
+  const corsOrigins = config.get<string[]>('app.corsOrigins') || [];
   app.enableCors({
     origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-      // Allow requests from localhost, 127.0.0.1, LAN IPs (192.168.x.x, 10.x.x.x, 172.x.x.x), or requests without origin header (mobile apps, curl)
-      if (
-        !origin ||
-        process.env.NODE_ENV === 'development' ||
-        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+)(:\d+)?$/.test(origin)
-      ) {
-        callback(null, true);
-      } else if (Array.isArray(corsOrigins) && corsOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(null, true);
+      if (!origin) {
+        return callback(null, true);
       }
+      
+      if (process.env.NODE_ENV === 'development' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+        return callback(null, true);
+      }
+
+      if (Array.isArray(corsOrigins) && corsOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS policy: Origin ${origin} not allowed`), false);
     },
     credentials: true,
   });
@@ -64,7 +65,6 @@ async function bootstrap() {
   await app.listen(port, '0.0.0.0');
   
   logger.log(`Application is running on host '0.0.0.0': http://localhost:${port}/${apiPrefix}/v1`);
-  logger.log(`Wi-Fi LAN Access URL: http://192.168.1.5:${port}/${apiPrefix}/v1`);
   logger.log(`API Swagger documentation is available at: http://localhost:${port}/docs`);
 }
 bootstrap().catch((err) => {

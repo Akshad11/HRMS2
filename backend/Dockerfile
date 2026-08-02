@@ -91,4 +91,4 @@ ENV CSRF_ENABLED=false
 ENV COOKIE_SECRET="cookie-secret-phrase"
 
 ENTRYPOINT ["dumb-init", "--", "./docker-entrypoint.sh"]
-CMD ["node", "dist/src/main.js"]
+CMD ["node", "dist/main.js"]

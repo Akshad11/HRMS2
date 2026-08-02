@@ -37,7 +37,7 @@ function getCsrfTokenFromCookie(): string | null {
 
 /**
  * Dynamically resolves the API base URL.
- * Automatically adapts if accessed from a mobile device or LAN IP (e.g. 192.168.1.5).
+ * Automatically adapts based on client window hostname or configured environment variable.
  */
 export function getDynamicBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
