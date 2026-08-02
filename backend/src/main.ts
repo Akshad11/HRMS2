@@ -29,11 +29,15 @@ async function bootstrap() {
         return callback(null, true);
       }
 
-      if (Array.isArray(corsOrigins) && corsOrigins.includes(origin)) {
+      if (Array.isArray(corsOrigins) && (corsOrigins.includes(origin) || corsOrigins.includes('*'))) {
         return callback(null, true);
       }
 
-      return callback(new Error(`CORS policy: Origin ${origin} not allowed`), false);
+      if (/^https?:\/\/(localhost|127\.0\.0\.1|.*\.payvit\.in|payvit\.in)(:\d+)?$/.test(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(null, true);
     },
     credentials: true,
   });
