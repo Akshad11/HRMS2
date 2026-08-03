@@ -1,9 +1,5 @@
 name: hrms2
 
-env_file:
-  - ./frontend/.env
-  - ./backend/.env
-
 services:
   # ─── Infrastructure ────────────────────────────────────────────────────────
 
@@ -52,8 +48,28 @@ services:
     env_file:
       - ./backend/.env
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: "5000"
+      API_PREFIX: ${API_PREFIX:-api/v1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:30003,https://hrms.payvit.in,http://hrms.payvit.in,https://hrms.payvit.in:30003,http://hrms.payvit.in:30003}
       DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-hrms_db}?schema=public"
       REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_DB: ${REDIS_DB:-0}
+      JWT_SECRET: ${JWT_SECRET:-super-secret-access-key-should-be-random-string-at-least-32-chars-long}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-super-secret-refresh-key-should-be-random-string-at-least-32-chars-long}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      ENCRYPTION_SECRET_KEY: ${ENCRYPTION_SECRET_KEY:-00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      STORAGE_LOCAL_PATH: ${STORAGE_LOCAL_PATH:-./uploads}
+      STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-my-bucket}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION:-us-east-1}
+      SENTRY_ENABLED: ${SENTRY_ENABLED:-false}
+      SENTRY_DSN: ${SENTRY_DSN:-""}
+      HELMET_ENABLED: ${HELMET_ENABLED:-true}
+      CSRF_ENABLED: ${CSRF_ENABLED:-false}
+      COOKIE_SECRET: ${COOKIE_SECRET:-cookie-secret-phrase}
     networks:
       - hrms_internal
     depends_on:
@@ -74,6 +90,10 @@ services:
       - "${FRONTEND_PORT:-30003}:${PORT:-3000}"
     env_file:
       - ./frontend/.env
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: "3000"
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     networks:
       - hrms_internal
     depends_on:
