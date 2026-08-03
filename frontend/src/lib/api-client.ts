@@ -40,15 +40,7 @@ function getCsrfTokenFromCookie(): string | null {
  * Automatically adapts based on client window hostname or configured environment variable.
  */
 export function getDynamicBaseUrl(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
-  if (typeof window !== 'undefined' && window.location.hostname) {
-    const host = window.location.hostname;
-    const protocol = window.location.protocol || 'http:';
-    if (host !== 'localhost' && host !== '127.0.0.1') {
-      return `${protocol}//${host}:30004/api/v1`;
-    }
-  }
-  return 'http://localhost:30004/api/v1';
+  return process.env.NEXT_PUBLIC_API_URL || '';
 }
 
 // Create axios client
