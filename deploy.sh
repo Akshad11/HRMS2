@@ -10,7 +10,7 @@ echo "Pulling latest code..."
 git pull origin main
 
 echo "Building and restarting containers..."
-docker compose up -d --build
+docker compose --env-file ./frontend/.env up -d --build
 
 echo "Removing unused images..."
 docker image prune -f
