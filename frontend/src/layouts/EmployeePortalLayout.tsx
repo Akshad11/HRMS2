@@ -42,6 +42,8 @@ import {
   ShieldCheck,
   Laptop,
   Key,
+  Building2,
+  ListTodo,
   AlertCircle,
 } from 'lucide-react';
 
@@ -72,6 +74,49 @@ const rawPortalNavGroups: PortalNavGroup[] = [
     items: [
       { name: 'My Dashboard', href: '/portal', icon: LayoutDashboard },
       { name: 'Notifications', href: '/portal/notifications', icon: Bell, badge: 'New' },
+    ],
+  },
+  {
+    group: 'Departmental Hubs',
+    items: [
+      {
+        name: 'HR Operations',
+        href: '/portal/hr',
+        icon: Users,
+        anyPermission: ['hr.manage'],
+        children: [
+          { name: 'Employee Management', href: '/portal/hr/employees', icon: Users },
+          { name: 'Departments & Permissions', href: '/portal/hr/permissions', icon: Building2 },
+          { name: 'Onboarding & Recruitment', href: '/portal/hr/onboarding', icon: Target },
+          { name: 'Checklists & Requirements', href: '/portal/hr/checklists', icon: ListTodo },
+          { name: 'Time & Attendance', href: '/portal/hr/attendance', icon: Clock },
+          { name: 'Leave & Quotas', href: '/portal/hr/leave', icon: Calendar },
+        ],
+      },
+      {
+        name: 'Legal & Compliance',
+        href: '/portal/legal',
+        icon: ShieldAlert,
+        anyPermission: ['legal.contracts', 'legal.manage'],
+        children: [
+          { name: 'Employment NDA Sign-off', href: '/portal/legal', icon: FileText },
+          { name: 'Contract Vetting', href: '/portal/legal', icon: Scale },
+          { name: 'IP Invention Disclosure', href: '/portal/legal', icon: Award },
+          { name: 'GDPR Privacy Audit', href: '/portal/legal', icon: ShieldCheck },
+        ],
+      },
+      {
+        name: 'IT Infrastructure',
+        href: '/portal/it',
+        icon: HardDrive,
+        anyPermission: ['it.manage', 'asset.assign'],
+        children: [
+          { name: 'Hardware Allocation', href: '/portal/it', icon: Laptop },
+          { name: 'Software Licenses', href: '/portal/it', icon: Key },
+          { name: 'Password & MFA Reset', href: '/portal/it', icon: ShieldCheck },
+          { name: 'Security Alert Dispatch', href: '/portal/it', icon: AlertCircle },
+        ],
+      },
     ],
   },
   {
@@ -106,57 +151,24 @@ const rawPortalNavGroups: PortalNavGroup[] = [
     group: 'Manager & Approvals',
     items: [
       {
+        name: 'Subordinates Team',
+        href: '/portal/subordinates',
+        icon: Users,
+        anyPermission: ['subordinates.view', 'subordinates.clockins', 'subordinates.timesheet', 'subordinates.leave', 'scope.team', 'leave.view_team', 'attendance.view_team'],
+        badge: 'Manager',
+        children: [
+          { name: 'Subordinates List', href: '/portal/subordinates?tab=team', icon: Users },
+          { name: 'Subordinates Clock-ins', href: '/portal/subordinates?tab=clockins', icon: Clock },
+          { name: 'Subordinates Timesheets', href: '/portal/subordinates?tab=timesheet', icon: Timer },
+          { name: 'Subordinates Leaves', href: '/portal/subordinates?tab=leave', icon: Calendar },
+        ],
+      },
+      {
         name: 'Approvals Hub',
         href: '/portal/approvals',
         icon: CheckCircle2,
         anyPermission: ['approvals.view', 'leave.approve', 'attendance.approve', 'timesheet.approve'],
         badge: 'Action',
-      },
-    ],
-  },
-  {
-    group: 'Departmental Hubs',
-    items: [
-      {
-        name: 'HR Operations',
-        href: '/portal/hr',
-        icon: Users,
-        anyPermission: ['hr.manage'],
-        children: [
-          { name: 'Employee Management', href: '/portal/hr?tab=employees', icon: Users },
-          { name: 'Onboarding & Recruitment', href: '/portal/hr?tab=onboarding', icon: Target },
-          { name: 'Time & Attendance', href: '/portal/hr?tab=attendance', icon: Clock },
-          { name: 'Leave & Quotas', href: '/portal/hr?tab=leave', icon: Calendar },
-          { name: 'Payroll & Comp', href: '/portal/hr?tab=payroll', icon: DollarSign },
-          { name: 'Talent & OKRs', href: '/portal/hr?tab=talent', icon: GraduationCap },
-          { name: 'Document Vault', href: '/portal/hr?tab=documents', icon: FileText },
-          { name: 'Assets & Helpdesk', href: '/portal/hr?tab=assets_helpdesk', icon: Package },
-          { name: 'Roles & Security', href: '/portal/hr?tab=security', icon: ShieldCheck },
-        ],
-      },
-      {
-        name: 'Legal & Compliance',
-        href: '/portal/legal',
-        icon: ShieldAlert,
-        anyPermission: ['legal.contracts', 'legal.manage'],
-        children: [
-          { name: 'Employment NDA Sign-off', href: '/portal/legal', icon: FileText },
-          { name: 'Contract Vetting', href: '/portal/legal', icon: Scale },
-          { name: 'IP Invention Disclosure', href: '/portal/legal', icon: Award },
-          { name: 'GDPR Privacy Audit', href: '/portal/legal', icon: ShieldCheck },
-        ],
-      },
-      {
-        name: 'IT Infrastructure',
-        href: '/portal/it',
-        icon: HardDrive,
-        anyPermission: ['it.manage', 'asset.assign'],
-        children: [
-          { name: 'Hardware Allocation', href: '/portal/it', icon: Laptop },
-          { name: 'Software Licenses', href: '/portal/it', icon: Key },
-          { name: 'Password & MFA Reset', href: '/portal/it', icon: ShieldCheck },
-          { name: 'Security Alert Dispatch', href: '/portal/it', icon: AlertCircle },
-        ],
       },
     ],
   },
@@ -177,6 +189,7 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
     'HR Operations': true,
     'Legal & Compliance': true,
     'IT Infrastructure': true,
+    'Subordinates Team': true,
   });
 
   useEffect(() => {
@@ -236,7 +249,7 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto p-3 space-y-4 select-none">
+        <nav className="flex-1 overflow-y-auto p-3 space-y-4">
           {filteredNavGroups.map((group) => (
             <div key={group.group} className="space-y-1">
               <p className="px-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
@@ -290,8 +303,8 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
                         {item.children!.map((child) => {
                           const ChildIcon = child.icon || Sparkles;
                           const isChildSelected =
-                            fullPath === child.href ||
-                            (child.href.includes('tab=workforce') && !currentTab && pathname === '/portal/hr');
+                            pathname === child.href ||
+                            (pathname.startsWith(child.href) && child.href !== '/portal/hr');
 
                           return (
                             <Link
@@ -407,8 +420,8 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
       )}
 
       {/* ─── Main Content Canvas ───────────────────────────────────────── */}
-      <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
-        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-8">
+      <div className="flex-1 md:pl-64 flex flex-col min-h-screen min-w-0 max-w-full overflow-x-hidden">
+        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-8 min-w-0">
           {children}
         </main>
       </div>

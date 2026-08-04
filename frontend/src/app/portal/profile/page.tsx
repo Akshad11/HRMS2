@@ -159,7 +159,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="space-y-8 select-none">
+    <div className="space-y-8">
       <PageHeader
         title="My Employee Profile"
         description="View and manage your personal employee profile, contact info, department assignment, and security RBAC permissions."

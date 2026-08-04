@@ -34,6 +34,7 @@ import {
   Check,
   AlertCircle,
   Plus,
+  Sparkles,
 } from 'lucide-react';
 
 import { ALL_ACTION_KEYS, DEFAULT_DEPARTMENT_PRESETS } from '@/lib/permissions';
@@ -648,6 +649,79 @@ export default function EmployeeDetailsPage() {
                   {isSavingPermissions ? 'Saving...' : 'Update Permissions'}
                 </Button>
               </div>
+            </div>
+
+            {/* Quick Presets Bar */}
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase mr-1 flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-indigo-500" /> Presets:
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeePermissions(DEFAULT_DEPARTMENT_PRESETS.HROps)}
+                className="h-7 text-[11px] font-semibold border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100"
+              >
+                HR
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeePermissions(DEFAULT_DEPARTMENT_PRESETS.Legal)}
+                className="h-7 text-[11px] font-semibold border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/30 hover:bg-amber-100"
+              >
+                Legal
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeePermissions(DEFAULT_DEPARTMENT_PRESETS.ITSupport)}
+                className="h-7 text-[11px] font-semibold border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 bg-blue-50/50 dark:bg-blue-950/30 hover:bg-blue-100"
+              >
+                IT Support
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeePermissions(DEFAULT_DEPARTMENT_PRESETS.EmployeeStandard)}
+                className="h-7 text-[11px] font-semibold border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 bg-purple-50/50 dark:bg-purple-950/30 hover:bg-purple-100"
+              >
+                Employee (Clockin / Timesheets / Leaves)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const topup = DEFAULT_DEPARTMENT_PRESETS.SubordinatesTopUp || [];
+                  setEmployeePermissions((prev) => Array.from(new Set([...prev, ...topup])));
+                }}
+                className="h-7 text-[11px] font-bold border-emerald-500/40 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100"
+              >
+                + Top-Up Subordinates Scope
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeePermissions(ALL_ACTION_KEYS)}
+                className="h-7 text-[11px] font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950"
+              >
+                Full Access
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEmployeePermissions([])}
+                className="h-7 text-[11px] font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+              >
+                Revoke All
+              </Button>
             </div>
 
             {/* Categorized Permissions Grid */}

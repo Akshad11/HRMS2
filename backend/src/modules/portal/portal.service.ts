@@ -93,24 +93,44 @@ export class PortalService {
       },
     });
 
-    const newFirstName = dto.firstName !== undefined ? dto.firstName : employee.firstName;
-    const newLastName = dto.lastName !== undefined ? dto.lastName : employee.lastName;
-    const newName = `${newFirstName} ${newLastName}`.trim();
-
-    await (this.db.user as any).update({
-      where: { id: user.id },
-      data: {
-        name: newName,
-        ...(dto.avatar !== undefined ? { avatar: dto.avatar } : {}),
-      },
-    });
-
     return updatedEmployee;
   }
 
+  private resolveClientTime(body?: {
+    clientTimestamp?: string;
+    clientTime?: string;
+    clientDate?: string;
+    timeZone?: string;
+  }) {
+    const now = body?.clientTimestamp ? new Date(body.clientTimestamp) : new Date();
+    const timeZone = body?.timeZone || 'Asia/Kolkata';
+
+    let todayStr = body?.clientDate;
+    if (!todayStr) {
+      try {
+        todayStr = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+      } catch {
+        todayStr = now.toISOString().split('T')[0];
+      }
+    }
+
+    let nowTime = body?.clientTime;
+    if (!nowTime) {
+      try {
+        nowTime = now.toLocaleTimeString('en-US', { timeZone, hour: '2-digit', minute: '2-digit' });
+      } catch {
+        nowTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+
+    const nowIso = now.toISOString();
+
+    return { now, todayStr, nowTime, nowIso };
+  }
+
   // ─── Dashboard Summary ───────────────────────────────────────────────────
-  async getDashboard(userId: string, tenantId: string) {
-    const todayStr = new Date().toISOString().split('T')[0];
+  async getDashboard(userId: string, tenantId: string, clientDate?: string) {
+    const todayStr = clientDate || new Date().toISOString().split('T')[0];
     const profileData = await this.getProfile(userId, tenantId);
     const empId = profileData.employee?.id;
 
@@ -189,6 +209,7 @@ export class PortalService {
     });
 
     return {
+      profile: profileData,
       attendance: {
         clockedIn: todayAttendance?.currentStatus === 'CLOCKED_IN' || todayAttendance?.currentStatus === 'ON_BREAK',
         currentStatus: todayAttendance?.currentStatus || (todayAttendance?.checkIn ? 'CLOCKED_OUT' : 'CLOCKED_OUT'),
@@ -212,21 +233,56 @@ export class PortalService {
     };
   }
 
-  calculateLunchBreakWindow(startTime: string, endTime: string, breakMins: number = 60): string {
-    const mins = breakMins || 60;
-    return `Flexible (Take anytime • ${mins} min allocated)`;
+  private calculateLunchBreakWindow(startTime?: string, endTime?: string, breakDurationMinutes: number = 60): string {
+    const parseTimeToMinutes = (timeStr?: string): number | null => {
+      if (!timeStr) return null;
+      const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+      if (!match) return null;
+      let hours = parseInt(match[1], 10);
+      const minutes = parseInt(match[2], 10);
+      const modifier = match[3]?.toUpperCase();
+
+      if (modifier === 'PM' && hours < 12) hours += 12;
+      if (modifier === 'AM' && hours === 12) hours = 0;
+
+      return hours * 60 + minutes;
+    };
+
+    const formatMinutesToTime = (totalMinutes: number): string => {
+      let normalized = Math.floor(totalMinutes) % (24 * 60);
+      if (normalized < 0) normalized += 24 * 60;
+      let hours = Math.floor(normalized / 60);
+      const minutes = normalized % 60;
+      const modifier = hours >= 12 ? 'PM' : 'AM';
+      if (hours === 0) hours = 12;
+      else if (hours > 12) hours -= 12;
+      const hh = String(hours).padStart(2, '0');
+      const mm = String(minutes).padStart(2, '0');
+      return `${hh}:${mm} ${modifier}`;
+    };
+
+    const startMins = parseTimeToMinutes(startTime) ?? 9 * 60; // Default 09:00 AM
+    let endMins = parseTimeToMinutes(endTime) ?? 18 * 60; // Default 06:00 PM
+    if (endMins <= startMins) endMins += 24 * 60; // Overnight shift support
+
+    const duration = breakDurationMinutes || 60;
+    const shiftMidpoint = startMins + (endMins - startMins) / 2;
+    const breakStartMins = shiftMidpoint - duration / 2;
+    const breakEndMins = shiftMidpoint + duration / 2;
+
+    const formattedStart = formatMinutesToTime(breakStartMins);
+    const formattedEnd = formatMinutesToTime(breakEndMins);
+
+    return `${formattedStart} - ${formattedEnd} (${duration} min Lunch Break)`;
   }
 
   // ─── Attendance ──────────────────────────────────────────────────────────
-  async clockIn(userId: string, tenantId: string) {
+  async clockIn(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
     if (!empId) throw new BadRequestException('Employee record not linked to user account.');
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const nowTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const nowIso = now.toISOString();
+    const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
     let attendance: any = await (this.db.attendance as any).findFirst({
       where: { employeeId: empId, date: todayStr },
@@ -281,15 +337,12 @@ export class PortalService {
     return attendance;
   }
 
-  async clockOut(userId: string, tenantId: string) {
+  async clockOut(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
     if (!empId) throw new BadRequestException('Employee record not linked to user account.');
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const nowTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const nowIso = now.toISOString();
+    const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
     const attendance: any = await (this.db.attendance as any).findFirst({
       where: { employeeId: empId, date: todayStr },
@@ -328,15 +381,12 @@ export class PortalService {
     });
   }
 
-  async startBreak(userId: string, tenantId: string, breakType: 'LUNCH' | 'SHORT_BREAK' = 'LUNCH') {
+  async startBreak(userId: string, tenantId: string, breakType: 'LUNCH' | 'SHORT_BREAK' = 'LUNCH', body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
     if (!empId) throw new BadRequestException('Employee record not linked to user account.');
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const nowTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const nowIso = now.toISOString();
+    const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
     const attendance: any = await (this.db.attendance as any).findFirst({
       where: { employeeId: empId, date: todayStr },
@@ -366,14 +416,12 @@ export class PortalService {
     });
   }
 
-  async endBreak(userId: string, tenantId: string) {
+  async endBreak(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
     if (!empId) throw new BadRequestException('Employee record not linked to user account.');
 
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-    const nowTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const { now, todayStr, nowTime } = this.resolveClientTime(body);
 
     const attendance: any = await (this.db.attendance as any).findFirst({
       where: { employeeId: empId, date: todayStr },
@@ -515,11 +563,25 @@ export class PortalService {
     });
   }
 
-  // ─── Documents & Payslips ────────────────────────────────────────────────
+  // ─── Documents & Assets ────────────────────────────────────────────────
   async getMyDocuments(userId: string, tenantId: string) {
     return this.db.document.findMany({
       where: { tenantId },
       include: { employee: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async getMyAssets(userId: string, tenantId: string) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!empId) return [];
+
+    return this.db.asset.findMany({
+      where: {
+        tenantId,
+        assignedToId: empId,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -549,7 +611,7 @@ export class PortalService {
   async getApprovals(tenantId: string) {
     const pendingLeaves = await this.db.leaveRequest.findMany({
       where: { tenantId, status: 'Pending' },
-      include: { employee: true },
+      include: { employee: { include: { manager: true } } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -662,5 +724,218 @@ export class PortalService {
     }
 
     return (this.db as any).timesheet.create({ data });
+  }
+
+  // ─── Subordinates Management ──────────────────────────────────────────────
+  private async getSubordinateEmployees(userId: string, tenantId: string) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+
+    const isManagerOrAdmin =
+      profile.user.permissions?.some((p) =>
+        ['*', 'admin.full_access', 'hr.manage', 'scope.all', 'employees.view_all'].includes(
+          p.replace(/^tenant\./, '')
+        )
+      ) ||
+      profile.user.roles?.includes('Super Admin') ||
+      profile.user.roles?.includes('Tenant Admin');
+
+    if (empId) {
+      const directSubordinates = await this.db.employee.findMany({
+        where: { tenantId, managerId: empId },
+        include: {
+          department: true,
+          designation: true,
+          branch: true,
+          shift: true,
+        },
+      });
+
+      if (directSubordinates.length > 0) {
+        return { managerEmpId: empId, subordinates: directSubordinates };
+      }
+    }
+
+    if (isManagerOrAdmin) {
+      const allSubordinates = await this.db.employee.findMany({
+        where: { tenantId, ...(empId ? { id: { not: empId } } : {}) },
+        include: {
+          department: true,
+          designation: true,
+          branch: true,
+          shift: true,
+        },
+        take: 50,
+      });
+      return { managerEmpId: empId || null, subordinates: allSubordinates };
+    }
+
+    return { managerEmpId: empId || null, subordinates: [] };
+  }
+
+  async getSubordinatesList(userId: string, tenantId: string) {
+    const { subordinates } = await this.getSubordinateEmployees(userId, tenantId);
+    const subIds = subordinates.map((s) => s.id);
+
+    const todayStr = new Date().toISOString().substring(0, 10);
+    const todayAttendances =
+      subIds.length > 0
+        ? await this.db.attendance.findMany({
+            where: { tenantId, employeeId: { in: subIds }, date: todayStr },
+          })
+        : [];
+
+    const attendanceMap = new Map(todayAttendances.map((a) => [a.employeeId, a]));
+
+    const pendingLeaves =
+      subIds.length > 0
+        ? await this.db.leaveRequest.findMany({
+            where: { tenantId, employeeId: { in: subIds }, status: 'Pending' },
+          })
+        : [];
+
+    const pendingLeaveCountMap = new Map<string, number>();
+    pendingLeaves.forEach((l) => {
+      pendingLeaveCountMap.set(l.employeeId, (pendingLeaveCountMap.get(l.employeeId) || 0) + 1);
+    });
+
+    return subordinates.map((sub) => {
+      const att = attendanceMap.get(sub.id);
+      return {
+        id: sub.id,
+        employeeId: sub.employeeId,
+        firstName: sub.firstName,
+        lastName: sub.lastName,
+        name: `${sub.firstName} ${sub.lastName}`,
+        email: sub.email,
+        phone: sub.phone,
+        joiningDate: sub.joiningDate,
+        status: sub.status,
+        department: sub.department ? sub.department.name : 'Unassigned',
+        designation: sub.designation ? sub.designation.title : 'Staff',
+        branch: sub.branch ? sub.branch.name : 'Headquarters',
+        avatar: sub.avatar || null,
+        todayAttendance: att
+          ? {
+              checkIn: att.checkIn,
+              checkOut: att.checkOut,
+              status: att.status,
+              totalWorkMinutes: att.totalWorkMinutes || 0,
+            }
+          : null,
+        pendingLeavesCount: pendingLeaveCountMap.get(sub.id) || 0,
+      };
+    });
+  }
+
+  async getSubordinateClockins(userId: string, tenantId: string, monthStr?: string, dateStr?: string) {
+    const { subordinates } = await this.getSubordinateEmployees(userId, tenantId);
+    const subIds = subordinates.map((s) => s.id);
+    if (subIds.length === 0) return [];
+
+    const subMap = new Map(subordinates.map((s) => [s.id, s]));
+    const targetFilter: any = { tenantId, employeeId: { in: subIds } };
+
+    if (dateStr) {
+      targetFilter.date = dateStr;
+    } else if (monthStr) {
+      targetFilter.date = { startsWith: monthStr };
+    }
+
+    const records = await this.db.attendance.findMany({
+      where: targetFilter,
+      orderBy: { date: 'desc' },
+      take: 200,
+    });
+
+    return records.map((att) => {
+      const sub = subMap.get(att.employeeId);
+      return {
+        ...att,
+        employeeName: sub ? `${sub.firstName} ${sub.lastName}` : 'Employee',
+        employeeIdCode: sub?.employeeId || 'EMP',
+        department: sub?.department?.name || 'Department',
+        designation: sub?.designation?.title || 'Staff',
+        avatar: sub?.avatar || null,
+      };
+    });
+  }
+
+  async getSubordinateTimesheets(userId: string, tenantId: string, monthStr?: string) {
+    const { subordinates } = await this.getSubordinateEmployees(userId, tenantId);
+    const subIds = subordinates.map((s) => s.id);
+    if (subIds.length === 0) return [];
+
+    const subMap = new Map(subordinates.map((s) => [s.id, s]));
+    const targetMonth = monthStr || new Date().toISOString().substring(0, 7);
+
+    const records = await (this.db as any).timesheet.findMany({
+      where: {
+        tenantId,
+        employeeId: { in: subIds },
+        date: { startsWith: targetMonth },
+      },
+      orderBy: { date: 'desc' },
+      take: 200,
+    });
+
+    return records.map((t: any) => {
+      const sub = subMap.get(t.employeeId);
+      return {
+        ...t,
+        employeeName: sub ? `${sub.firstName} ${sub.lastName}` : 'Employee',
+        employeeIdCode: sub?.employeeId || 'EMP',
+        department: sub?.department?.name || 'Department',
+        designation: sub?.designation?.title || 'Staff',
+        avatar: sub?.avatar || null,
+      };
+    });
+  }
+
+  async getSubordinateLeaves(userId: string, tenantId: string, statusFilter?: string) {
+    const { subordinates } = await this.getSubordinateEmployees(userId, tenantId);
+    const subIds = subordinates.map((s) => s.id);
+    if (subIds.length === 0) return [];
+
+    const subMap = new Map(subordinates.map((s) => [s.id, s]));
+    const whereClause: any = {
+      tenantId,
+      employeeId: { in: subIds },
+    };
+    if (statusFilter && statusFilter !== 'All') {
+      whereClause.status = statusFilter;
+    }
+
+    const records = await this.db.leaveRequest.findMany({
+      where: whereClause,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+
+    return records.map((l) => {
+      const sub = subMap.get(l.employeeId);
+      return {
+        ...l,
+        employeeName: sub ? `${sub.firstName} ${sub.lastName}` : 'Employee',
+        employeeIdCode: sub?.employeeId || 'EMP',
+        department: sub?.department?.name || 'Department',
+        designation: sub?.designation?.title || 'Staff',
+        avatar: sub?.avatar || null,
+      };
+    });
+  }
+
+  async updateSubordinateLeaveStatus(userId: string, tenantId: string, requestId: string, status: string) {
+    return this.db.leaveRequest.updateMany({
+      where: { id: requestId, tenantId },
+      data: { status },
+    });
+  }
+
+  async updateSubordinateTimesheetStatus(userId: string, tenantId: string, timesheetId: string, status: string) {
+    return (this.db as any).timesheet.updateMany({
+      where: { id: timesheetId, tenantId },
+      data: { status },
+    });
   }
 }

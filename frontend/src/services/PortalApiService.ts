@@ -64,28 +64,54 @@ export class PortalApiService {
     return response.data;
   }
 
+  private static getClientTimePayload() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const clientDate = `${year}-${month}-${day}`;
+    const clientTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return {
+      clientTimestamp: now.toISOString(),
+      clientDate,
+      clientTime,
+      timeZone,
+    };
+  }
+
   static async getDashboard(): Promise<PortalDashboard> {
-    const response = await apiClient.get<PortalDashboard>('/portal/dashboard');
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const clientDate = `${year}-${month}-${day}`;
+    const response = await apiClient.get<PortalDashboard>('/portal/dashboard', {
+      params: { clientDate },
+    });
     return response.data;
   }
 
   static async clockIn(): Promise<any> {
-    const response = await apiClient.post('/portal/attendance/clock-in');
+    const response = await apiClient.post('/portal/attendance/clock-in', this.getClientTimePayload());
     return response.data;
   }
 
   static async clockOut(): Promise<any> {
-    const response = await apiClient.post('/portal/attendance/clock-out');
+    const response = await apiClient.post('/portal/attendance/clock-out', this.getClientTimePayload());
     return response.data;
   }
 
   static async startBreak(type: 'LUNCH' | 'SHORT_BREAK' = 'LUNCH'): Promise<any> {
-    const response = await apiClient.post('/portal/attendance/break-start', { type });
+    const response = await apiClient.post('/portal/attendance/break-start', {
+      type,
+      ...this.getClientTimePayload(),
+    });
     return response.data;
   }
 
   static async endBreak(): Promise<any> {
-    const response = await apiClient.post('/portal/attendance/break-end');
+    const response = await apiClient.post('/portal/attendance/break-end', this.getClientTimePayload());
     return response.data;
   }
 
@@ -111,6 +137,11 @@ export class PortalApiService {
 
   static async getMyDocuments(): Promise<any[]> {
     const response = await apiClient.get<any[]>('/portal/documents');
+    return response.data;
+  }
+
+  static async getMyAssets(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/assets');
     return response.data;
   }
 
@@ -145,6 +176,37 @@ export class PortalApiService {
 
   static async submitTimesheet(dto: { date: string; projectName: string; taskSummary: string; hoursWorked: number; notes?: string }): Promise<any> {
     const response = await apiClient.post('/portal/timesheet', dto);
+    return response.data;
+  }
+
+  // ─── Subordinates ──────────────────────────────────────────────────────────
+  static async getSubordinatesList(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/subordinates');
+    return response.data;
+  }
+
+  static async getSubordinateClockins(month?: string, date?: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/subordinates/clockins', { params: { month, date } });
+    return response.data;
+  }
+
+  static async getSubordinateTimesheets(month?: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/subordinates/timesheets', { params: { month } });
+    return response.data;
+  }
+
+  static async getSubordinateLeaves(status?: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/subordinates/leaves', { params: { status } });
+    return response.data;
+  }
+
+  static async updateSubordinateLeaveStatus(requestId: string, status: string): Promise<any> {
+    const response = await apiClient.put('/portal/subordinates/leave-status', { requestId, status });
+    return response.data;
+  }
+
+  static async updateSubordinateTimesheetStatus(timesheetId: string, status: string): Promise<any> {
+    const response = await apiClient.put('/portal/subordinates/timesheet-status', { timesheetId, status });
     return response.data;
   }
 }

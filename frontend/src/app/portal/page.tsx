@@ -41,13 +41,11 @@ export default function EmployeeDashboardPage() {
         // Fallback default structure
         setDashboard({
           attendance: { clockedIn: false, status: 'Not Marked' },
-          leaveBalance: { casual: 12, sick: 10, earned: 15, totalRemaining: 37 },
-          assignedAssetsCount: 2,
+          leaveBalance: { casual: 0, sick: 0, earned: 0, totalRemaining: 0 },
+          assignedAssetsCount: 0,
           recentTickets: [],
-          announcements: [
-            { id: '1', title: 'Q3 All-Hands Company Meeting', content: 'Join live on Thursday at 10 AM PST.' },
-          ],
-          pendingApprovalsCount: 3,
+          announcements: [],
+          pendingApprovalsCount: 0,
         });
       });
   };
@@ -161,11 +159,11 @@ export default function EmployeeDashboardPage() {
             <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 text-xs space-y-1.5 font-mono">
               <div className="flex justify-between text-slate-400">
                 <span>Check In:</span>
-                <span className="text-emerald-400 font-bold">{dashboard?.attendance.checkIn || '--:--'}</span>
+                <span className="text-emerald-400 font-bold">{dashboard?.attendance?.checkIn || '--:--'}</span>
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Check Out:</span>
-                <span className="text-rose-400 font-bold">{dashboard?.attendance.checkOut || '--:--'}</span>
+                <span className="text-rose-400 font-bold">{dashboard?.attendance?.checkOut || '--:--'}</span>
               </div>
               <div className="flex justify-between items-center pt-1 border-t border-slate-800 text-[11px] text-amber-300">
                 <span className="flex items-center gap-1 font-sans font-bold">
@@ -254,7 +252,7 @@ export default function EmployeeDashboardPage() {
               <div>
                 <h3 className="text-sm font-bold text-white">Leave Quota</h3>
                 <p className="text-[11px] text-slate-400">
-                  Total Remaining: <span className="text-purple-400 font-bold">{dashboard?.leaveBalance.totalRemaining || 37} Days</span>
+                  Total Remaining: <span className="text-purple-400 font-bold">{dashboard?.leaveBalance?.totalRemaining ?? 0} Days</span>
                 </p>
               </div>
             </div>
@@ -262,15 +260,15 @@ export default function EmployeeDashboardPage() {
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Casual</span>
-                <span className="text-sm font-extrabold text-white">{dashboard?.leaveBalance.casual || 12}</span>
+                <span className="text-sm font-extrabold text-white">{dashboard?.leaveBalance?.casual ?? 0}</span>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Sick</span>
-                <span className="text-sm font-extrabold text-white">{dashboard?.leaveBalance.sick || 10}</span>
+                <span className="text-sm font-extrabold text-white">{dashboard?.leaveBalance?.sick ?? 0}</span>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Earned</span>
-                <span className="text-sm font-extrabold text-white">{dashboard?.leaveBalance.earned || 15}</span>
+                <span className="text-sm font-extrabold text-white">{dashboard?.leaveBalance?.earned ?? 0}</span>
               </div>
             </div>
 
@@ -295,7 +293,7 @@ export default function EmployeeDashboardPage() {
 
             <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between text-xs">
               <span className="text-slate-400 font-bold">Active Devices:</span>
-              <span className="text-lg font-extrabold text-cyan-400">{dashboard?.assignedAssetsCount || 2} Items</span>
+              <span className="text-lg font-extrabold text-cyan-400">{dashboard?.assignedAssetsCount ?? 0} Items</span>
             </div>
 
             <Link href="/portal/assets" className="text-xs font-bold text-cyan-400 hover:underline flex items-center justify-end gap-1">
@@ -395,7 +393,7 @@ export default function EmployeeDashboardPage() {
             <div className="p-3 bg-indigo-950/40 rounded-xl border border-indigo-900/50 flex justify-between items-center text-xs">
               <span className="text-indigo-200 font-bold">Requires Action:</span>
               <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white font-extrabold text-xs">
-                {dashboard?.pendingApprovalsCount || 3} Pending
+                {dashboard?.pendingApprovalsCount ?? 0} Pending
               </span>
             </div>
 

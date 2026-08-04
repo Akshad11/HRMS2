@@ -323,6 +323,102 @@ export const GRANULAR_PERMISSION_GROUPS: ModulePermissionGroup[] = [
     ],
   },
   {
+    moduleKey: 'timesheet',
+    moduleName: 'Timesheets & Tasks',
+    category: 'Time Management',
+    description: 'Weekly timesheets, work log submissions, task tracking, and approvals.',
+    actions: [
+      {
+        key: 'timesheet.view',
+        name: 'View Timesheets',
+        badge: 'VIEW',
+        description: 'Access weekly timesheet records and team time submissions.',
+      },
+      {
+        key: 'timesheet.submit',
+        name: 'Submit Work Logs',
+        badge: 'CREATE',
+        description: 'Log project task hours and submit weekly timesheets for review.',
+      },
+      {
+        key: 'timesheet.approve',
+        name: 'Approve Timesheets',
+        badge: 'APPROVE',
+        description: 'Approve or reject timesheet submissions from team members.',
+      },
+      {
+        key: 'tasks.view',
+        name: 'View Assigned Tasks',
+        badge: 'VIEW',
+        description: 'Track assigned project tasks, deadlines, and execution progress.',
+      },
+    ],
+  },
+  {
+    moduleKey: 'performance',
+    moduleName: 'Performance, OKRs & Growth',
+    category: 'Talent',
+    description: 'Performance evaluations, OKR goals, training modules, and org structure.',
+    actions: [
+      {
+        key: 'performance.view',
+        name: 'View Performance & OKRs',
+        badge: 'VIEW',
+        description: 'Access individual performance appraisals and quarterly OKRs.',
+      },
+      {
+        key: 'training.view',
+        name: 'View Training & LMS',
+        badge: 'VIEW',
+        description: 'Access corporate learning management system and training modules.',
+      },
+      {
+        key: 'organization.view',
+        name: 'View Org Directory Tree',
+        badge: 'VIEW',
+        description: 'Access company organization structure and hierarchy tree.',
+      },
+    ],
+  },
+  {
+    moduleKey: 'department_hubs',
+    moduleName: 'Specialized Department Hubs & Approvals',
+    category: 'Administration',
+    description: 'Legal vetting, IT operations, approvals dashboard, and management hubs.',
+    actions: [
+      {
+        key: 'legal.contracts',
+        name: 'Legal Contract Vetting',
+        badge: 'VIEW',
+        description: 'Access employment agreements, NDAs, and legal compliance sign-offs.',
+      },
+      {
+        key: 'legal.manage',
+        name: 'Legal Operations Manager',
+        badge: 'CONFIG',
+        description: 'Manage legal document templates, privacy audits, and contract workflows.',
+      },
+      {
+        key: 'it.manage',
+        name: 'IT Infrastructure Manager',
+        badge: 'CONFIG',
+        description: 'Manage IT hardware allocation, software licenses, and security alerts.',
+      },
+      {
+        key: 'asset.assign',
+        name: 'Assign IT Hardware',
+        badge: 'EDIT',
+        description: 'Assign devices, laptops, and peripheral serial numbers to staff.',
+      },
+      {
+        key: 'approvals.view',
+        name: 'View Approvals Hub',
+        badge: 'VIEW',
+        description: 'Access consolidated manager approvals dashboard for leaves and attendance.',
+      },
+    ],
+  },
+  {
     moduleKey: 'settings',
     moduleName: 'Company Settings',
     category: 'Administration',
@@ -342,60 +438,175 @@ export const GRANULAR_PERMISSION_GROUPS: ModulePermissionGroup[] = [
       },
     ],
   },
+  {
+    moduleKey: 'subordinates',
+    moduleName: 'Subordinates & Team Oversight',
+    category: 'Team Management',
+    description: 'Subordinate team directory, attendance clock-ins, timesheets, and leave approvals.',
+    actions: [
+      {
+        key: 'subordinates.view',
+        name: 'View Direct Subordinates List',
+        badge: 'VIEW',
+        description: 'Access the list and profiles of direct subordinates reporting to you.',
+      },
+      {
+        key: 'subordinates.clockins',
+        name: 'View Subordinates Clock-ins & Attendance',
+        badge: 'VIEW',
+        description: 'Monitor live clock-ins, daily logs, and work hours of your subordinates.',
+      },
+      {
+        key: 'subordinates.timesheet',
+        name: 'View & Review Subordinates Timesheets',
+        badge: 'APPROVE',
+        description: 'Review and approve/reject timesheets submitted by direct reportees.',
+      },
+      {
+        key: 'subordinates.leave',
+        name: 'View & Approve Subordinates Leaves',
+        badge: 'APPROVE',
+        description: 'View leave requests and approve/reject leave applications of subordinates.',
+      },
+    ],
+  },
 ];
 
 // Flat array of all action keys
 export const ALL_ACTION_KEYS = GRANULAR_PERMISSION_GROUPS.flatMap((g) => g.actions.map((a) => a.key));
 
+export const SUBORDINATES_TOPUP_PERMISSIONS: string[] = [
+  'scope.team',
+  'subordinates.view',
+  'subordinates.clockins',
+  'subordinates.timesheet',
+  'subordinates.leave',
+  'leave.view_team',
+  'leave.approve_team',
+  'attendance.view_team',
+  'attendance.approve',
+  'employees.view_team',
+  'timesheet.approve',
+];
+
 export const DEFAULT_DEPARTMENT_PRESETS: Record<string, string[]> = {
   FullAccess: ALL_ACTION_KEYS,
-  SelfServiceOnly: [
+  
+  // 1. Employee (Sales & Others) - Only clock-ins, timesheets, and leaves
+  EmployeeStandard: [
     'scope.self',
-    'leave.view_self',
-    'leave.apply',
     'attendance.view_self',
     'attendance.clock',
-    'employees.view_self',
-    'payroll.view_self',
-    'assets.view_self',
-    'helpdesk.view_self',
-    'documents.view',
-  ],
-  TeamManager: [
-    'scope.team',
-    'leave.view_team',
+    'timesheet.view',
+    'timesheet.submit',
+    'leave.view_self',
     'leave.apply',
-    'leave.approve_team', // Can accept/approve leaves for employees working under them!
-    'attendance.view_team',
-    'attendance.approve',
-    'employees.view_team',
-    'helpdesk.view_team',
+    'employees.view_self',
     'documents.view',
   ],
+
+  // Top-Up Preset for Employees managing subordinates
+  SubordinatesTopUp: SUBORDINATES_TOPUP_PERMISSIONS,
+  SubordinatesScope: SUBORDINATES_TOPUP_PERMISSIONS,
+
+  // 2. HR (Human Resources & Operations)
   HROps: [
     'scope.department',
+    'scope.all',
+    // Self-Service Basics
+    'attendance.view_self',
+    'attendance.clock',
+    'timesheet.view',
+    'timesheet.submit',
+    'leave.view_self',
+    'leave.apply',
+    'employees.view_self',
+    // Management Rights
     'employees.view_all',
     'employees.create',
     'employees.edit',
+    'employees.delete',
+    'employee.manage',
+    'hr.manage',
     'leave.view_all',
     'leave.approve',
     'leave.configure',
     'leave.assign',
     'attendance.view_all',
     'attendance.approve',
+    'attendance.configure',
     'recruitment.view',
     'recruitment.manage',
     'documents.view',
     'documents.upload',
+    'documents.delete',
+    'helpdesk.manage',
+    'performance.view',
+    'training.view',
+    'organization.view',
   ],
-  LeaveSetterOnly: [
-    'scope.self',
-    'leave.view_self',
-    'leave.configure', // Can set/configure leaves, but CANNOT accept/approve leaves!
-    'leave.assign',
+
+  // 3. Legal & Compliance
+  Legal: [
+    'scope.all',
+    // Self-Service Basics
     'attendance.view_self',
+    'attendance.clock',
+    'timesheet.view',
+    'timesheet.submit',
+    'leave.view_self',
+    'leave.apply',
     'employees.view_self',
+    // Legal Rights
+    'legal.contracts',
+    'legal.manage',
+    'documents.view',
+    'documents.upload',
+    'documents.delete',
+    'employees.view_all',
+    'organization.view',
   ],
+
+  // 4. IT Support & Assets
+  ITSupport: [
+    'scope.all',
+    // Self-Service Basics
+    'attendance.view_self',
+    'attendance.clock',
+    'timesheet.view',
+    'timesheet.submit',
+    'leave.view_self',
+    'leave.apply',
+    'employees.view_self',
+    // IT Rights
+    'it.manage',
+    'asset.assign',
+    'assets.view_all',
+    'assets.manage',
+    'assets.view_self',
+    'helpdesk.view_team',
+    'helpdesk.manage',
+    'documents.view',
+    'settings.view',
+    'employees.view_all',
+  ],
+
+  TeamManager: [
+    'scope.team',
+    'leave.view_team',
+    'leave.apply',
+    'leave.approve_team',
+    'attendance.view_team',
+    'attendance.approve',
+    'employees.view_team',
+    'helpdesk.view_team',
+    'documents.view',
+    'subordinates.view',
+    'subordinates.clockins',
+    'subordinates.timesheet',
+    'subordinates.leave',
+  ],
+
   FinanceOps: [
     'scope.all',
     'payroll.view_all',
@@ -455,6 +666,29 @@ export function checkPermission(userPermissions: string[], permission: string): 
   // 2. Exact match check
   if (cleanUserPerms.has(target) || cleanUserPerms.has(permission)) {
     return true;
+  }
+
+  if (
+    target === 'subordinates.view' ||
+    target === 'subordinates.clockins' ||
+    target === 'subordinates.timesheet' ||
+    target === 'subordinates.leave' ||
+    target === 'scope.team'
+  ) {
+    return (
+      cleanUserPerms.has(target) ||
+      cleanUserPerms.has('scope.team') ||
+      cleanUserPerms.has('subordinates.view') ||
+      cleanUserPerms.has('subordinates.clockins') ||
+      cleanUserPerms.has('subordinates.timesheet') ||
+      cleanUserPerms.has('subordinates.leave') ||
+      cleanUserPerms.has('leave.view_team') ||
+      cleanUserPerms.has('attendance.view_team') ||
+      cleanUserPerms.has('employees.view_team') ||
+      cleanUserPerms.has('hr.manage') ||
+      cleanUserPerms.has('scope.all') ||
+      cleanUserPerms.has('employees.view_all')
+    );
   }
 
   // 3. Module & Action mapping for management permissions (strict equivalence)
@@ -555,6 +789,59 @@ export function checkPermission(userPermissions: string[], permission: string): 
       cleanUserPerms.has('legal.manage') ||
       cleanUserPerms.has('legal.contracts') ||
       cleanUserPerms.has('legal')
+    );
+  }
+
+  // 4. Generic Sidebar View Fallback Checks
+  if (target === 'attendance.view') {
+    return (
+      cleanUserPerms.has('attendance.view') ||
+      cleanUserPerms.has('attendance.view_self') ||
+      cleanUserPerms.has('attendance.view_team') ||
+      cleanUserPerms.has('attendance.view_all') ||
+      cleanUserPerms.has('attendance.clock') ||
+      cleanUserPerms.has('hr.manage')
+    );
+  }
+
+  if (target === 'leave.view') {
+    return (
+      cleanUserPerms.has('leave.view') ||
+      cleanUserPerms.has('leave.view_self') ||
+      cleanUserPerms.has('leave.view_team') ||
+      cleanUserPerms.has('leave.view_all') ||
+      cleanUserPerms.has('leave.apply') ||
+      cleanUserPerms.has('hr.manage')
+    );
+  }
+
+  if (target === 'payroll.view') {
+    return (
+      cleanUserPerms.has('payroll.view') ||
+      cleanUserPerms.has('payroll.view_self') ||
+      cleanUserPerms.has('payroll.view_all') ||
+      cleanUserPerms.has('hr.manage')
+    );
+  }
+
+  if (target === 'asset.view' || target === 'assets.view') {
+    return (
+      cleanUserPerms.has('asset.view') ||
+      cleanUserPerms.has('assets.view') ||
+      cleanUserPerms.has('assets.view_self') ||
+      cleanUserPerms.has('assets.view_all') ||
+      cleanUserPerms.has('assets.manage') ||
+      cleanUserPerms.has('hr.manage')
+    );
+  }
+
+  if (target === 'helpdesk.view') {
+    return (
+      cleanUserPerms.has('helpdesk.view') ||
+      cleanUserPerms.has('helpdesk.view_self') ||
+      cleanUserPerms.has('helpdesk.view_team') ||
+      cleanUserPerms.has('helpdesk.manage') ||
+      cleanUserPerms.has('hr.manage')
     );
   }
 

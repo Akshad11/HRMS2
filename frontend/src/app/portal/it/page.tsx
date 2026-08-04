@@ -69,7 +69,7 @@ export default function ItInfrastructurePage() {
 
   return (
     <HasPermission anyPermission={['it.manage', 'asset.assign', 'asset.view']}>
-      <div className="space-y-8 select-none">
+      <div className="space-y-8">
         
         {/* Page Header */}
         <PageHeader

@@ -98,6 +98,17 @@ export default function DepartmentPermissionsPage() {
     });
   };
 
+  const handleTopupSubordinatesPreset = () => {
+    const topupKeys = DEFAULT_DEPARTMENT_PRESETS.SubordinatesTopUp || [];
+    const merged = Array.from(new Set([...selectedPermissions, ...topupKeys]));
+    setSelectedPermissions(merged);
+    addToast({
+      type: 'info',
+      title: 'Subordinates Scope Top-Up Applied',
+      message: 'Subordinates scope added on top of existing permissions.',
+    });
+  };
+
   const handleSavePermissions = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDeptId) return;
@@ -254,19 +265,46 @@ export default function DepartmentPermissionsPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.FullAccess, 'Full Access')}
-                    className="h-7 text-[11px] font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950"
+                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.HROps, 'HR Operations')}
+                    className="h-7 text-[11px] font-semibold border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100"
                   >
-                    Full Access
+                    HR
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.SelfServiceOnly, 'Self Data Only')}
+                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.Legal, 'Legal')}
+                    className="h-7 text-[11px] font-semibold border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/30 hover:bg-amber-100"
+                  >
+                    Legal
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.ITSupport, 'IT Support')}
+                    className="h-7 text-[11px] font-semibold border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 bg-blue-50/50 dark:bg-blue-950/30 hover:bg-blue-100"
+                  >
+                    IT Support
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.EmployeeStandard, 'Employee (Sales/Others)')}
                     className="h-7 text-[11px] font-semibold border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 bg-purple-50/50 dark:bg-purple-950/30 hover:bg-purple-100"
                   >
-                    Self Data Only
+                    Employee (Clockin / Timesheets / Leaves)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleTopupSubordinatesPreset}
+                    className="h-7 text-[11px] font-bold border-emerald-500/40 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100"
+                  >
+                    + Top-Up Subordinates Scope
                   </Button>
                   <Button
                     type="button"
@@ -275,34 +313,16 @@ export default function DepartmentPermissionsPage() {
                     onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.TeamManager, 'Team Manager')}
                     className="h-7 text-[11px] font-semibold border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/30 hover:bg-emerald-100"
                   >
-                    Team Manager (Subordinates)
+                    Team Manager
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.HROps, 'HR Ops')}
-                    className="h-7 text-[11px] font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950"
+                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.FullAccess, 'Full Access')}
+                    className="h-7 text-[11px] font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950"
                   >
-                    HR Ops
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.LeaveSetterOnly, 'Leave Setter Only')}
-                    className="h-7 text-[11px] font-semibold border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/30 hover:bg-amber-100"
-                  >
-                    Leave Setter Only
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleApplyPreset(DEFAULT_DEPARTMENT_PRESETS.FinanceOps, 'Finance Ops')}
-                    className="h-7 text-[11px] font-semibold hover:bg-blue-50 dark:hover:bg-blue-950"
-                  >
-                    Finance Ops
+                    Full Access
                   </Button>
                   <Button
                     type="button"

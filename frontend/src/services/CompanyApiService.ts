@@ -32,6 +32,7 @@ export interface Employee {
   lastName: string;
   email: string;
   phone?: string;
+  gender?: 'Male' | 'Female' | 'Other';
   joiningDate: string;
   salary?: number;
   status: 'Active' | 'OnLeave' | 'Terminated';
@@ -92,13 +93,14 @@ export interface AttendanceRecord {
 
 export interface LeaveRequest {
   id: string;
+  tenantId?: string;
   leaveType: string;
   startDate: string;
   endDate: string;
   daysCount: number;
   status: 'Pending' | 'Approved' | 'Rejected';
   reason?: string;
-  employee?: { id?: string; firstName: string; lastName: string; employeeId: string };
+  employee?: { id?: string; firstName: string; lastName: string; employeeId: string; manager?: { id: string; firstName: string; lastName: string } };
 }
 
 export interface LeaveAllocation {
@@ -246,7 +248,7 @@ export class CompanyApiService {
     return response.data || [];
   }
 
-  static async createDepartment(dto: { name: string; code: string; costCenter?: string }): Promise<Department> {
+  static async createDepartment(dto: { name: string; code: string; costCenter?: string; permissions?: string[] }): Promise<Department> {
     const response = await apiClient.post<Department>('/company/organization/departments', dto);
     return response.data;
   }
@@ -307,6 +309,11 @@ export class CompanyApiService {
   static async getLeaveRequests(): Promise<LeaveRequest[]> {
     const response = await apiClient.get<LeaveRequest[]>('/company/leave');
     return response.data || [];
+  }
+
+  static async createLeaveRequest(dto: { employeeId: string; leaveType: string; startDate: string; endDate: string; daysCount?: number; reason?: string }): Promise<LeaveRequest> {
+    const response = await apiClient.post<LeaveRequest>('/company/leave', dto);
+    return response.data;
   }
 
   static async updateLeaveStatus(id: string, status: 'Approved' | 'Rejected'): Promise<void> {

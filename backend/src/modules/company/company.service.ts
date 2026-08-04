@@ -346,7 +346,13 @@ export class CompanyService {
 
   async createDepartment(tenantId: string, dto: any) {
     return this.prisma.department.create({
-      data: { tenantId, name: dto.name, code: dto.code, costCenter: dto.costCenter },
+      data: {
+        tenantId,
+        name: dto.name,
+        code: dto.code,
+        costCenter: dto.costCenter,
+        ...(dto.permissions && { permissions: dto.permissions }),
+      },
     });
   }
 
@@ -472,7 +478,7 @@ export class CompanyService {
   async getLeaveRequests(tenantId: string) {
     return this.prisma.leaveRequest.findMany({
       where: { tenantId },
-      include: { employee: true },
+      include: { employee: { include: { manager: true } } },
       orderBy: { createdAt: 'desc' },
     });
   }

@@ -71,9 +71,12 @@ export default function EmployeeDetailsPage() {
       try {
         empData = await CompanyApiService.getEmployeeById(employeeId);
       } catch {
-        // Fallback: fetch list and match
-        const list = await CompanyApiService.getEmployees();
-        empData = list.find((e) => e.id === employeeId) || null;
+        const list = await CompanyApiService.getEmployees().catch(() => []);
+        empData = list.find((e) => e.id === employeeId || e.employeeId === employeeId) || null;
+      }
+
+      if (!empData) {
+        empData = null;
       }
 
       // 2. Fetch Meta (Departments / Designations)
@@ -235,7 +238,7 @@ export default function EmployeeDetailsPage() {
 
   return (
     <HasPermission anyPermission={['hr.manage', 'employees.view', 'employees.view_all', 'employee.manage']}>
-      <div className="space-y-6 select-none">
+      <div className="space-y-6">
         
         {/* Back Navigation Bar */}
         <div className="flex items-center justify-between">
@@ -361,7 +364,9 @@ export default function EmployeeDetailsPage() {
               <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Compensation</span>
               <p className="font-bold text-emerald-400 flex items-center gap-1.5 font-mono">
                 <DollarSign className="h-3.5 w-3.5" />
-                {employee.salary ? `$${employee.salary.toLocaleString()}/yr` : '$120,000/yr'}
+                {employee.salary !== undefined && employee.salary !== null
+                  ? `$${Number(employee.salary).toLocaleString()}/yr`
+                  : '$0/yr'}
               </p>
             </div>
             <div className="space-y-0.5">

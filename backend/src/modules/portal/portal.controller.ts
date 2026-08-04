@@ -34,47 +34,51 @@ export class PortalController {
   @Get('dashboard')
   async getDashboard(
     @CurrentUser() user: any,
+    @Query('clientDate') clientDate?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.getDashboard(user.id, tenantId);
+    return this.portalService.getDashboard(user.id, tenantId, clientDate);
   }
 
   @Post('attendance/clock-in')
   async clockIn(
     @CurrentUser() user: any,
+    @Body() body: any,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.clockIn(user.id, tenantId);
+    return this.portalService.clockIn(user.id, tenantId, body);
   }
 
   @Post('attendance/clock-out')
   async clockOut(
     @CurrentUser() user: any,
+    @Body() body: any,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.clockOut(user.id, tenantId);
+    return this.portalService.clockOut(user.id, tenantId, body);
   }
 
   @Post('attendance/break-start')
   async startBreak(
     @CurrentUser() user: any,
-    @Body() body: { type?: 'LUNCH' | 'SHORT_BREAK' },
+    @Body() body: { type?: 'LUNCH' | 'SHORT_BREAK'; [key: string]: any },
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.startBreak(user.id, tenantId, body?.type || 'LUNCH');
+    return this.portalService.startBreak(user.id, tenantId, body?.type || 'LUNCH', body);
   }
 
   @Post('attendance/break-end')
   async endBreak(
     @CurrentUser() user: any,
+    @Body() body: any,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.endBreak(user.id, tenantId);
+    return this.portalService.endBreak(user.id, tenantId, body);
   }
 
   @Get('attendance/history')
@@ -121,6 +125,15 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.getMyDocuments(user.id, tenantId);
+  }
+
+  @Get('assets')
+  async getMyAssets(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyAssets(user.id, tenantId);
   }
 
   @Post('helpdesk/tickets')
@@ -182,5 +195,66 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.submitTimesheet(user.id, tenantId, body);
+  }
+
+  // ─── Subordinates ──────────────────────────────────────────────────────────
+  @Get('subordinates')
+  async getSubordinatesList(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getSubordinatesList(user.id, tenantId);
+  }
+
+  @Get('subordinates/clockins')
+  async getSubordinateClockins(
+    @CurrentUser() user: any,
+    @Query('month') month?: string,
+    @Query('date') date?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getSubordinateClockins(user.id, tenantId, month, date);
+  }
+
+  @Get('subordinates/timesheets')
+  async getSubordinateTimesheets(
+    @CurrentUser() user: any,
+    @Query('month') month?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getSubordinateTimesheets(user.id, tenantId, month);
+  }
+
+  @Get('subordinates/leaves')
+  async getSubordinateLeaves(
+    @CurrentUser() user: any,
+    @Query('status') status?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getSubordinateLeaves(user.id, tenantId, status);
+  }
+
+  @Put('subordinates/leave-status')
+  async updateSubordinateLeaveStatus(
+    @CurrentUser() user: any,
+    @Body() body: { requestId: string; status: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.updateSubordinateLeaveStatus(user.id, tenantId, body.requestId, body.status);
+  }
+
+  @Put('subordinates/timesheet-status')
+  async updateSubordinateTimesheetStatus(
+    @CurrentUser() user: any,
+    @Body() body: { timesheetId: string; status: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.updateSubordinateTimesheetStatus(user.id, tenantId, body.timesheetId, body.status);
   }
 }

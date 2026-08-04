@@ -69,7 +69,7 @@ export default function LegalPage() {
 
   return (
     <HasPermission anyPermission={['legal.contracts', 'legal.manage', 'documents.view']}>
-      <div className="space-y-8 select-none">
+      <div className="space-y-8">
         
         {/* Page Header */}
         <PageHeader
