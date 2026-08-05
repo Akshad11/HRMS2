@@ -208,6 +208,8 @@ export class PortalService {
       where: { tenantId, status: 'Pending' },
     });
 
+    const attendanceStats = this.calculateAttendanceStats(todayAttendance);
+
     return {
       profile: profileData,
       attendance: {
@@ -216,8 +218,9 @@ export class PortalService {
         checkIn: todayAttendance?.checkIn || null,
         checkOut: todayAttendance?.checkOut || null,
         status: todayAttendance?.status || 'Not Marked',
-        totalWorkMinutes: todayAttendance?.totalWorkMinutes || 0,
-        totalBreakMinutes: todayAttendance?.totalBreakMinutes || 0,
+        totalWorkMinutes: attendanceStats.totalWorkMinutes,
+        totalBreakMinutes: attendanceStats.totalBreakMinutes,
+        netWorkMinutes: attendanceStats.netWorkMinutes,
         sessions: todayAttendance?.sessions || [],
         breaks: todayAttendance?.breaks || [],
         shiftName,
@@ -230,6 +233,71 @@ export class PortalService {
       recentTickets: helpdeskTickets,
       announcements,
       pendingApprovalsCount,
+    };
+  }
+
+  public calculateAttendanceStats(attendance: any, referenceDate: Date = new Date()) {
+    if (!attendance) {
+      return { totalWorkMinutes: 0, totalBreakMinutes: 0, netWorkMinutes: 0 };
+    }
+
+    const sessions: any[] = Array.isArray(attendance.sessions) ? (attendance.sessions as any[]) : [];
+    const breaks: any[] = Array.isArray(attendance.breaks) ? (attendance.breaks as any[]) : [];
+
+    const nowMs = referenceDate.getTime();
+
+    const getStartTimeMs = (item: any, isBreak = false): number | null => {
+      const iso = isBreak ? item.breakStartIso : item.checkInIso;
+      if (iso) {
+        const parsed = new Date(iso).getTime();
+        if (!isNaN(parsed)) return parsed;
+      }
+      const timeStr = isBreak ? item.breakStart : item.checkIn;
+      if (timeStr && attendance.date) {
+        const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+        if (match) {
+          let hours = parseInt(match[1], 10);
+          const minutes = parseInt(match[2], 10);
+          const modifier = match[3]?.toUpperCase();
+          if (modifier === 'PM' && hours < 12) hours += 12;
+          if (modifier === 'AM' && hours === 12) hours = 0;
+          const d = new Date(`${attendance.date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`);
+          if (!isNaN(d.getTime())) return d.getTime();
+        }
+      }
+      return null;
+    };
+
+    let totalWorkMinutes = 0;
+    for (const sess of sessions) {
+      if (sess.checkOut || (sess.durationMinutes && sess.durationMinutes > 0)) {
+        totalWorkMinutes += sess.durationMinutes || 0;
+      } else {
+        const startMs = getStartTimeMs(sess, false);
+        if (startMs && nowMs > startMs) {
+          totalWorkMinutes += Math.floor((nowMs - startMs) / 60000);
+        }
+      }
+    }
+
+    let totalBreakMinutes = 0;
+    for (const brk of breaks) {
+      if (brk.breakEnd || (brk.durationMinutes && brk.durationMinutes > 0)) {
+        totalBreakMinutes += brk.durationMinutes || 0;
+      } else {
+        const startMs = getStartTimeMs(brk, true);
+        if (startMs && nowMs > startMs) {
+          totalBreakMinutes += Math.floor((nowMs - startMs) / 60000);
+        }
+      }
+    }
+
+    const netWorkMinutes = Math.max(0, totalWorkMinutes - totalBreakMinutes);
+
+    return {
+      totalWorkMinutes,
+      totalBreakMinutes,
+      netWorkMinutes,
     };
   }
 
@@ -352,14 +420,28 @@ export class PortalService {
       throw new BadRequestException('Cannot clock out without clocking in first.');
     }
 
-    const existingSessions: any[] = Array.isArray(attendance.sessions) ? (attendance.sessions as any[]) : [];
-    let updatedWorkMinutes = attendance.totalWorkMinutes || 0;
+    // Auto-close any active break log first if clocking out from break
+    const existingBreaks: any[] = Array.isArray(attendance.breaks) ? (attendance.breaks as any[]) : [];
+    const updatedBreaks = existingBreaks.map((brk) => {
+      if (!brk.breakEnd) {
+        const startMs = brk.breakStartIso ? new Date(brk.breakStartIso).getTime() : now.getTime();
+        const durationMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
+        return {
+          ...brk,
+          breakEnd: nowTime,
+          breakEndIso: nowIso,
+          durationMinutes: durationMins,
+        };
+      }
+      return brk;
+    });
 
+    // Close active session log
+    const existingSessions: any[] = Array.isArray(attendance.sessions) ? (attendance.sessions as any[]) : [];
     const updatedSessions = existingSessions.map((sess) => {
       if (!sess.checkOut) {
         const startMs = sess.checkInIso ? new Date(sess.checkInIso).getTime() : now.getTime();
         const durationMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
-        updatedWorkMinutes += durationMins;
         return {
           ...sess,
           checkOut: nowTime,
@@ -370,13 +452,18 @@ export class PortalService {
       return sess;
     });
 
+    const totalWorkMinutes = updatedSessions.reduce((acc, s) => acc + (s.durationMinutes || 0), 0);
+    const totalBreakMinutes = updatedBreaks.reduce((acc, b) => acc + (b.durationMinutes || 0), 0);
+
     return (this.db.attendance as any).update({
       where: { id: attendance.id },
       data: {
         checkOut: nowTime,
         currentStatus: 'CLOCKED_OUT',
         sessions: updatedSessions,
-        totalWorkMinutes: updatedWorkMinutes,
+        breaks: updatedBreaks,
+        totalWorkMinutes,
+        totalBreakMinutes,
       },
     });
   }
@@ -421,7 +508,7 @@ export class PortalService {
     const empId = profile.employee?.id;
     if (!empId) throw new BadRequestException('Employee record not linked to user account.');
 
-    const { now, todayStr, nowTime } = this.resolveClientTime(body);
+    const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
     const attendance: any = await (this.db.attendance as any).findFirst({
       where: { employeeId: empId, date: todayStr },
@@ -432,29 +519,28 @@ export class PortalService {
     }
 
     const existingBreaks: any[] = Array.isArray(attendance.breaks) ? (attendance.breaks as any[]) : [];
-    let updatedBreakMinutes = attendance.totalBreakMinutes || 0;
-
     const updatedBreaks = existingBreaks.map((brk) => {
       if (!brk.breakEnd) {
         const startMs = brk.breakStartIso ? new Date(brk.breakStartIso).getTime() : now.getTime();
         const durationMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
-        updatedBreakMinutes += durationMins;
         return {
           ...brk,
           breakEnd: nowTime,
-          breakEndIso: now.toISOString(),
+          breakEndIso: nowIso,
           durationMinutes: durationMins,
         };
       }
       return brk;
     });
 
+    const totalBreakMinutes = updatedBreaks.reduce((acc, b) => acc + (b.durationMinutes || 0), 0);
+
     return (this.db.attendance as any).update({
       where: { id: attendance.id },
       data: {
         currentStatus: 'CLOCKED_IN',
         breaks: updatedBreaks,
-        totalBreakMinutes: updatedBreakMinutes,
+        totalBreakMinutes,
       },
     });
   }
@@ -465,10 +551,20 @@ export class PortalService {
 
     if (!empId) return [];
 
-    return this.db.attendance.findMany({
+    const records = await this.db.attendance.findMany({
       where: { employeeId: empId },
       orderBy: { date: 'desc' },
       take: 60,
+    });
+
+    return records.map((rec: any) => {
+      const stats = this.calculateAttendanceStats(rec);
+      return {
+        ...rec,
+        totalWorkMinutes: stats.totalWorkMinutes,
+        totalBreakMinutes: stats.totalBreakMinutes,
+        netWorkMinutes: stats.netWorkMinutes,
+      };
     });
   }
 

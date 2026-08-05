@@ -34,6 +34,7 @@ export default function AttendancePage() {
   const [dashboard, setDashboard] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [isClocking, setIsClocking] = useState(false);
+  const [nowTime, setNowTime] = useState<number>(Date.now());
 
   const loadAttendanceData = async () => {
     try {
@@ -50,6 +51,14 @@ export default function AttendancePage() {
 
   useEffect(() => {
     loadAttendanceData();
+  }, []);
+
+  // Timer tick for real-time live clock calculation during active sessions
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowTime(Date.now());
+    }, 5000);
+    return () => clearInterval(timer);
   }, []);
 
   const handleClockIn = async () => {
@@ -109,10 +118,35 @@ export default function AttendancePage() {
   };
 
   const currentStatus = dashboard?.attendance?.currentStatus || (dashboard?.attendance?.clockedIn ? 'CLOCKED_IN' : 'CLOCKED_OUT');
-  const todaySessions = dashboard?.attendance?.sessions || [];
-  const todayBreaks = dashboard?.attendance?.breaks || [];
-  const totalWorkMins = dashboard?.attendance?.totalWorkMinutes || 0;
-  const totalBreakMins = dashboard?.attendance?.totalBreakMinutes || 0;
+  const todaySessions: any[] = dashboard?.attendance?.sessions || [];
+  const todayBreaks: any[] = dashboard?.attendance?.breaks || [];
+
+  // Compute live real-time gross work minutes across completed & ongoing active sessions
+  let totalWorkMins = 0;
+  for (const sess of todaySessions) {
+    if (sess.durationMinutes && sess.durationMinutes > 0) {
+      totalWorkMins += sess.durationMinutes;
+    } else if (sess.checkInIso) {
+      const startMs = new Date(sess.checkInIso).getTime();
+      if (!isNaN(startMs) && nowTime > startMs) {
+        totalWorkMins += Math.floor((nowTime - startMs) / 60000);
+      }
+    }
+  }
+
+  // Compute live real-time total break minutes across completed & ongoing active breaks
+  let totalBreakMins = 0;
+  for (const brk of todayBreaks) {
+    if (brk.durationMinutes && brk.durationMinutes > 0) {
+      totalBreakMins += brk.durationMinutes;
+    } else if (brk.breakStartIso) {
+      const startMs = new Date(brk.breakStartIso).getTime();
+      if (!isNaN(startMs) && nowTime > startMs) {
+        totalBreakMins += Math.floor((nowTime - startMs) / 60000);
+      }
+    }
+  }
+
   const netMins = Math.max(0, totalWorkMins - totalBreakMins);
 
   return (
@@ -243,36 +277,56 @@ export default function AttendancePage() {
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              {todaySessions.map((sess: any, idx: number) => (
-                <div key={sess.id || idx} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between">
-                  <div>
-                    <p className="font-bold text-white">Work Session #{idx + 1}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">
-                      {sess.checkIn} → {sess.checkOut || 'Active Now'}
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-emerald-400">
-                    {sess.durationMinutes ? `${sess.durationMinutes}m` : 'In Progress'}
-                  </span>
-                </div>
-              ))}
+              {todaySessions.map((sess: any, idx: number) => {
+                let sessionMins = sess.durationMinutes || 0;
+                if (!sess.checkOut && sess.checkInIso) {
+                  const startMs = new Date(sess.checkInIso).getTime();
+                  if (!isNaN(startMs) && nowTime > startMs) {
+                    sessionMins = Math.floor((nowTime - startMs) / 60000);
+                  }
+                }
 
-              {todayBreaks.map((brk: any, idx: number) => (
-                <div key={brk.id || idx} className="p-3 rounded-xl bg-slate-950 border border-amber-900/40 flex items-center justify-between">
-                  <div>
-                    <p className="font-bold text-amber-400 flex items-center gap-1">
-                      {brk.type === 'LUNCH' ? <Utensils className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
-                      {brk.type === 'LUNCH' ? 'Lunch Break' : 'Short Break'}
-                    </p>
-                    <p className="text-[10px] text-slate-400 font-mono">
-                      {brk.breakStart} → {brk.breakEnd || 'Active Break'}
-                    </p>
+                return (
+                  <div key={sess.id || idx} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between">
+                    <div>
+                      <p className="font-bold text-white">Work Session #{idx + 1}</p>
+                      <p className="text-[10px] text-slate-400 font-mono">
+                        {sess.checkIn} → {sess.checkOut || 'Active Now'}
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-emerald-400">
+                      {sessionMins > 0 ? formatMinutes(sessionMins) : 'In Progress'}
+                    </span>
                   </div>
-                  <span className="font-mono text-xs font-bold text-amber-300">
-                    {brk.durationMinutes ? `${brk.durationMinutes}m` : 'On Break'}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
+
+              {todayBreaks.map((brk: any, idx: number) => {
+                let breakMins = brk.durationMinutes || 0;
+                if (!brk.breakEnd && brk.breakStartIso) {
+                  const startMs = new Date(brk.breakStartIso).getTime();
+                  if (!isNaN(startMs) && nowTime > startMs) {
+                    breakMins = Math.floor((nowTime - startMs) / 60000);
+                  }
+                }
+
+                return (
+                  <div key={brk.id || idx} className="p-3 rounded-xl bg-slate-950 border border-amber-900/40 flex items-center justify-between">
+                    <div>
+                      <p className="font-bold text-amber-400 flex items-center gap-1">
+                        {brk.type === 'LUNCH' ? <Utensils className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
+                        {brk.type === 'LUNCH' ? 'Lunch Break' : 'Short Break'}
+                      </p>
+                      <p className="text-[10px] text-slate-400 font-mono">
+                        {brk.breakStart} → {brk.breakEnd || 'Active Break'}
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-amber-300">
+                      {breakMins > 0 ? formatMinutes(breakMins) : 'On Break'}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -291,41 +345,51 @@ export default function AttendancePage() {
                 <th className="p-3.5 rounded-l-xl">Date</th>
                 <th className="p-3.5">First Check In</th>
                 <th className="p-3.5">Final Check Out</th>
-                <th className="p-3.5">Total Hours</th>
+                <th className="p-3.5">Gross Hours</th>
                 <th className="p-3.5">Break Time</th>
+                <th className="p-3.5">Net Hours</th>
                 <th className="p-3.5">Status</th>
                 <th className="p-3.5 rounded-r-xl">Regularized</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {history.map((record) => (
-                <tr key={record.id} className="hover:bg-slate-800/40">
-                  <td className="p-3.5 font-mono font-bold text-white">{record.date}</td>
-                  <td className="p-3.5 font-mono text-emerald-400">{record.checkIn || '--:--'}</td>
-                  <td className="p-3.5 font-mono text-rose-400">{record.checkOut || '--:--'}</td>
-                  <td className="p-3.5 font-mono font-bold text-white">
-                    {formatMinutes(record.totalWorkMinutes || 0)}
-                  </td>
-                  <td className="p-3.5 font-mono text-amber-400">
-                    {formatMinutes(record.totalBreakMinutes || 0)}
-                  </td>
-                  <td className="p-3.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                      {record.status}
-                    </span>
-                  </td>
-                  <td className="p-3.5">
-                    {record.regularized ? (
-                      <span className="text-emerald-400 font-bold flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Yes</span>
-                    ) : (
-                      <span className="text-slate-500 font-mono">No</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {history.map((record) => {
+                const recordWork = record.totalWorkMinutes || 0;
+                const recordBreak = record.totalBreakMinutes || 0;
+                const recordNet = record.netWorkMinutes ?? Math.max(0, recordWork - recordBreak);
+
+                return (
+                  <tr key={record.id} className="hover:bg-slate-800/40">
+                    <td className="p-3.5 font-mono font-bold text-white">{record.date}</td>
+                    <td className="p-3.5 font-mono text-emerald-400">{record.checkIn || '--:--'}</td>
+                    <td className="p-3.5 font-mono text-rose-400">{record.checkOut || '--:--'}</td>
+                    <td className="p-3.5 font-mono font-bold text-white">
+                      {formatMinutes(recordWork)}
+                    </td>
+                    <td className="p-3.5 font-mono text-amber-400">
+                      {formatMinutes(recordBreak)}
+                    </td>
+                    <td className="p-3.5 font-mono font-bold text-emerald-400">
+                      {formatMinutes(recordNet)}
+                    </td>
+                    <td className="p-3.5">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        {record.status}
+                      </span>
+                    </td>
+                    <td className="p-3.5">
+                      {record.regularized ? (
+                        <span className="text-emerald-400 font-bold flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Yes</span>
+                      ) : (
+                        <span className="text-slate-500 font-mono">No</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
               {history.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-slate-500">No attendance history logs recorded.</td>
+                  <td colSpan={8} className="p-6 text-center text-slate-500">No attendance history logs recorded.</td>
                 </tr>
               )}
             </tbody>

@@ -233,10 +233,11 @@ export class CompanyController {
   @Get('attendance')
   async getAttendances(
     @CurrentUser() user: any,
+    @Query('date') date?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.companyService.getAttendances(tenantId);
+    return this.companyService.getAdminAttendances(tenantId, date);
   }
 
   @Post('attendance')
@@ -613,15 +614,6 @@ export class CompanyController {
   }
 
   // ─── Attendance Management ────────────────────────────────────────────────
-  @Get('attendance')
-  async getAdminAttendances(
-    @CurrentUser() user: any,
-    @Query('date') date?: string,
-    @Headers('x-tenant-id') headerTenantId?: string,
-  ) {
-    const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.companyService.getAdminAttendances(tenantId, date);
-  }
 
   @Get('attendance/stats')
   async getAttendanceStats(

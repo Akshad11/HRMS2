@@ -50,6 +50,15 @@ export default function AdminAttendancePage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
 
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Reset page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedDate, searchQuery, statusFilter, deptFilter, pageSize]);
+
   // Single Manual Punch Modal
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [manualEmpId, setManualEmpId] = useState('');
@@ -200,6 +209,9 @@ export default function AdminAttendancePage() {
     const matchesDept = deptFilter === 'ALL' || att.employee?.department?.id === deptFilter;
     return matchesSearch && matchesStatus && matchesDept;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredAttendances.length / pageSize));
+  const paginatedAttendances = filteredAttendances.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const exportAttendanceCSV = () => {
     const headers = ['Employee Name', 'Employee Code', 'Date', 'Check In', 'Check Out', 'Status', 'Regularized'];
@@ -455,7 +467,7 @@ export default function AdminAttendancePage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredAttendances.map((att) => {
+                    paginatedAttendances.map((att) => {
                       const emp = att.employee;
                       const currentStatus = att.currentStatus || 'CLOCKED_OUT';
 
@@ -540,6 +552,57 @@ export default function AdminAttendancePage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Toolbar */}
+            {filteredAttendances.length > 0 && (
+              <div className="p-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground bg-muted/20">
+                <div className="flex items-center gap-2">
+                  <span>Show</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="h-8 rounded-lg border border-border bg-background px-2 text-xs font-semibold text-foreground focus:outline-none"
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                  <span>entries per page</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <span>
+                    Showing {Math.min((currentPage - 1) * pageSize + 1, filteredAttendances.length)} to{' '}
+                    {Math.min(currentPage * pageSize, filteredAttendances.length)} of {filteredAttendances.length} entries
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage <= 1}
+                      onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                      className="h-8 px-3 text-xs font-semibold"
+                    >
+                      Previous
+                    </Button>
+                    <span className="px-2 font-mono font-bold text-foreground">
+                      {currentPage} / {totalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                      className="h-8 px-3 text-xs font-semibold"
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
