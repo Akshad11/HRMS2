@@ -77,7 +77,7 @@ export default function PortalTimesheetPage() {
 
   // Timesheet Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [projectName, setProjectName] = useState('HRMS Enterprise Core');
+  const [projectName, setProjectName] = useState('');
   const [taskSummary, setTaskSummary] = useState('');
   const [hoursWorked, setHoursWorked] = useState<number>(8.0);
   const [notes, setNotes] = useState('');
@@ -279,13 +279,13 @@ export default function PortalTimesheetPage() {
   const handleOpenEditModal = () => {
     if (selectedTimesheetEntry) {
       setActiveEntry(selectedTimesheetEntry);
-      setProjectName(selectedTimesheetEntry.projectName || 'HRMS Enterprise Core');
+      setProjectName(selectedTimesheetEntry.projectName || '');
       setTaskSummary(selectedTimesheetEntry.taskSummary || '');
       setHoursWorked(selectedTimesheetEntry.hoursWorked || rosterDailyHours);
       setNotes(selectedTimesheetEntry.notes || '');
     } else {
       setActiveEntry(null);
-      setProjectName('HRMS Enterprise Core');
+      setProjectName('');
       setTaskSummary('');
       setHoursWorked(rosterDailyHours);
       setNotes('');
@@ -518,7 +518,7 @@ export default function PortalTimesheetPage() {
                     <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">Assigned Project</span>
                     <h4 className="text-sm font-extrabold text-white flex items-center gap-1.5 mt-0.5">
                       <Briefcase className="h-4 w-4 text-indigo-400" />
-                      {selectedTimesheetEntry.projectName || 'HRMS Enterprise Core'}
+                      {selectedTimesheetEntry.projectName || 'General Project'}
                     </h4>
                   </div>
                   <div className="text-right">

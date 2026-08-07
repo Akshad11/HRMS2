@@ -44,7 +44,7 @@ interface SidebarItem {
 }
 
 const navItems: SidebarItem[] = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+  { name: 'Dashboard', href: '/super-admin', icon: LayoutDashboard },
   { name: 'Tenants', href: '/tenants', icon: Building2, permission: 'tenant.view' },
   { name: 'Roles', href: '/roles', icon: Shield, permission: 'role.manage' },
   { name: 'Permissions', href: '/permissions', icon: Key, permission: 'role.manage' },
@@ -58,7 +58,7 @@ const navItems: SidebarItem[] = [
   { name: 'API Keys', href: '/api-keys', icon: CloudLightning, permission: 'settings.update' },
   { name: 'Feature Flags', href: '/feature-flags', icon: Flag, permission: 'settings.update' },
   { name: 'System Backups', href: '/backups', icon: Archive, permission: 'settings.update' },
-  { name: 'Usage Reports', href: '/reports', icon: BookOpen, permission: 'audit.export' },
+  { name: 'Global Reports', href: '/reports', icon: BookOpen, permission: 'audit.export' },
   { name: 'Platform Settings', href: '/settings', icon: Settings, permission: 'settings.update' },
 ];
 
@@ -90,7 +90,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     if (user) {
       const role = (user.role || '').toLowerCase();
       if (role !== 'super_admin') {
-        router.replace('/unauthorized');
+        if (role === 'admin' || role === 'tenant_admin' || role === 'company_admin') {
+          router.replace('/company');
+        } else {
+          router.replace('/portal');
+        }
       }
     }
   }, [user, router]);

@@ -957,20 +957,22 @@ export class PortalService {
     });
   }
 
-  async getSubordinateTimesheets(userId: string, tenantId: string, monthStr?: string) {
+  async getSubordinateTimesheets(userId: string, tenantId: string, monthStr?: string, dateStr?: string) {
     const { subordinates } = await this.getSubordinateEmployees(userId, tenantId);
     const subIds = subordinates.map((s) => s.id);
     if (subIds.length === 0) return [];
 
     const subMap = new Map(subordinates.map((s) => [s.id, s]));
-    const targetMonth = monthStr || new Date().toISOString().substring(0, 7);
+    const targetFilter: any = { tenantId, employeeId: { in: subIds } };
+
+    if (dateStr) {
+      targetFilter.date = dateStr;
+    } else if (monthStr) {
+      targetFilter.date = { startsWith: monthStr };
+    }
 
     const records = await (this.db as any).timesheet.findMany({
-      where: {
-        tenantId,
-        employeeId: { in: subIds },
-        date: { startsWith: targetMonth },
-      },
+      where: targetFilter,
       orderBy: { date: 'desc' },
       take: 200,
     });
@@ -1033,5 +1035,89 @@ export class PortalService {
       where: { id: timesheetId, tenantId },
       data: { status },
     });
+  }
+
+  async getItAssetsOverview(tenantId: string) {
+    const assets = await (this.db as any).asset.findMany({
+      where: { tenantId },
+      include: { assignedTo: true },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return assets;
+  }
+
+  async getEmployeeAssetsList(tenantId: string) {
+    const employees = await this.db.employee.findMany({
+      where: { tenantId },
+      include: {
+        department: true,
+        designation: true,
+        assets: true,
+      },
+      orderBy: { firstName: 'asc' },
+      take: 200,
+    });
+    return employees;
+  }
+
+  async createItAsset(tenantId: string, dto: { name: string; category: string; serialNumber: string; status?: string; assignedToId?: string }) {
+    return this.db.asset.create({
+      data: {
+        tenantId,
+        name: dto.name,
+        category: dto.category,
+        serialNumber: dto.serialNumber,
+        status: dto.status || 'Available',
+        assignedToId: dto.assignedToId || null,
+      },
+    });
+  }
+
+  async assignItAsset(tenantId: string, assetId: string, assignedToId: string | null) {
+    return this.db.asset.update({
+      where: { id: assetId },
+      data: {
+        assignedToId,
+        status: assignedToId ? 'Assigned' : 'Available',
+      },
+    });
+  }
+
+  async getItHelpdeskTickets(tenantId: string) {
+    return this.db.helpdeskTicket.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async updateItHelpdeskStatus(tenantId: string, ticketId: string, status: string) {
+    return this.db.helpdeskTicket.update({
+      where: { id: ticketId },
+      data: { status },
+    });
+  }
+
+  async executeKillSwitch(tenantId: string, email: string) {
+    const user = await this.db.user.findFirst({
+      where: { email: { equals: email.trim().toLowerCase(), mode: 'insensitive' } },
+    });
+    if (user) {
+      await this.db.user.update({
+        where: { id: user.id },
+        data: { isActive: false },
+      });
+
+      // Also mark their assigned assets as available in inventory
+      const emp = await this.db.employee.findFirst({ where: { userId: user.id } });
+      if (emp) {
+        await this.db.asset.updateMany({
+          where: { assignedToId: emp.id },
+          data: { status: 'Available', assignedToId: null },
+        });
+      }
+    }
+    return { success: true, message: `Emergency session kill-switch executed for ${email}` };
   }
 }

@@ -43,6 +43,7 @@ export default function PortalSubordinatesPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().substring(0, 7));
+  const [selectedDate, setSelectedDate] = useState('');
   const [leaveStatusFilter, setLeaveStatusFilter] = useState('All');
   const [timesheetStatusFilter, setTimesheetStatusFilter] = useState('All');
   const [actionProcessing, setActionProcessing] = useState<string | null>(null);
@@ -59,8 +60,8 @@ export default function PortalSubordinatesPage() {
     try {
       const [subsData, clockData, timesheetData, leaveData] = await Promise.all([
         PortalApiService.getSubordinatesList().catch(() => []),
-        PortalApiService.getSubordinateClockins(selectedMonth).catch(() => []),
-        PortalApiService.getSubordinateTimesheets(selectedMonth).catch(() => []),
+        PortalApiService.getSubordinateClockins(selectedMonth, selectedDate || undefined).catch(() => []),
+        PortalApiService.getSubordinateTimesheets(selectedMonth, selectedDate || undefined).catch(() => []),
         PortalApiService.getSubordinateLeaves().catch(() => []),
       ]);
 
@@ -77,7 +78,7 @@ export default function PortalSubordinatesPage() {
 
   useEffect(() => {
     loadData();
-  }, [selectedMonth]);
+  }, [selectedMonth, selectedDate]);
 
   const handleTabChange = (tab: 'team' | 'clockins' | 'timesheet' | 'leave') => {
     setActiveTab(tab);
@@ -133,11 +134,12 @@ export default function PortalSubordinatesPage() {
 
   const filteredClockins = clockins.filter((c) => {
     const q = searchQuery.toLowerCase();
-    return (
+    const matchesSearch =
       c.employeeName?.toLowerCase().includes(q) ||
       c.department?.toLowerCase().includes(q) ||
-      c.date.includes(q)
-    );
+      c.date.includes(q);
+    const matchesDate = !selectedDate || c.date === selectedDate;
+    return matchesSearch && matchesDate;
   });
 
   const filteredTimesheets = timesheets.filter((t) => {
@@ -146,7 +148,8 @@ export default function PortalSubordinatesPage() {
       t.projectName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       t.taskSummary?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = timesheetStatusFilter === 'All' || t.status === timesheetStatusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesDate = !selectedDate || t.date === selectedDate;
+    return matchesSearch && matchesStatus && matchesDate;
   });
 
   const filteredLeaves = leaves.filter((l) => {
@@ -176,19 +179,42 @@ export default function PortalSubordinatesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Specific Date Filter */}
+          <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl px-2 py-1 shadow-xs">
+            <CalendarDays className="h-4 w-4 text-indigo-500 shrink-0" />
+            <span className="text-xs font-semibold text-muted-foreground hidden sm:inline">Date:</span>
+            <Input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-36 h-7 text-xs font-medium border-0 bg-transparent focus-visible:ring-0 px-1"
+            />
+            {selectedDate && (
+              <button
+                onClick={() => setSelectedDate('')}
+                className="text-xs text-slate-400 hover:text-red-400 font-bold px-1 transition-colors"
+                title="Clear date filter"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* Month Filter */}
           <Input
             type="month"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="w-40 h-9 text-xs font-medium"
+            className="w-36 h-9 text-xs font-medium rounded-xl"
           />
+
           <Button
             variant="outline"
             size="sm"
             onClick={loadData}
             disabled={loading}
-            className="h-9 gap-1.5 text-xs"
+            className="h-9 gap-1.5 text-xs rounded-xl"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -414,13 +440,57 @@ export default function PortalSubordinatesPage() {
           {/* TAB 2: Subordinates Clock-ins */}
           {activeTab === 'clockins' && (
             <div className="space-y-4">
+              {/* Filter Toolbar for Clock-ins */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-card p-3 rounded-xl border border-border">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Filter className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span className="text-xs font-bold text-foreground">Filter by Date:</span>
+                  <Input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="w-36 h-8 text-xs font-medium rounded-lg"
+                  />
+                  <button
+                    onClick={() => setSelectedDate(new Date().toISOString().substring(0, 10))}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted hover:bg-muted/80 text-muted-foreground transition-all"
+                  >
+                    Today
+                  </button>
+                  <button
+                    onClick={() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() - 1);
+                      setSelectedDate(d.toISOString().substring(0, 10));
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted hover:bg-muted/80 text-muted-foreground transition-all"
+                  >
+                    Yesterday
+                  </button>
+                  {selectedDate && (
+                    <button
+                      onClick={() => setSelectedDate('')}
+                      className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 border border-rose-500/20 transition-all"
+                    >
+                      Clear Date Filter
+                    </button>
+                  )}
+                </div>
+
+                {selectedDate && (
+                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">
+                    Filtered Date: {selectedDate}
+                  </span>
+                )}
+              </div>
+
               <div className="bg-card border border-border/60 rounded-xl overflow-hidden shadow-sm">
                 <div className="p-4 border-b border-border flex items-center justify-between bg-muted/20">
                   <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                     <Clock className="h-4 w-4 text-emerald-500" /> Attendance & Clock-in Logs
                   </h3>
                   <span className="text-xs text-muted-foreground">
-                    Showing logs for {selectedMonth}
+                    {selectedDate ? `Showing logs for ${selectedDate}` : `Showing logs for ${selectedMonth}`}
                   </span>
                 </div>
 
@@ -501,9 +571,10 @@ export default function PortalSubordinatesPage() {
           {/* TAB 3: Subordinates Timesheets */}
           {activeTab === 'timesheet' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4 bg-card p-3 rounded-xl border border-border">
-                <div className="flex items-center gap-2">
-                  <Filter className="h-4 w-4 text-muted-foreground" />
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card p-3 rounded-xl border border-border">
+                {/* Status Filter */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
                   <span className="text-xs font-bold">Filter Status:</span>
                   {['All', 'Submitted', 'Approved', 'Rejected'].map((status) => (
                     <button
@@ -518,6 +589,32 @@ export default function PortalSubordinatesPage() {
                       {status}
                     </button>
                   ))}
+                </div>
+
+                {/* Date Filter */}
+                <div className="flex items-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-border">
+                  <CalendarDays className="h-4 w-4 text-blue-500 shrink-0" />
+                  <span className="text-xs font-bold">Date:</span>
+                  <Input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="w-36 h-8 text-xs font-medium rounded-lg"
+                  />
+                  <button
+                    onClick={() => setSelectedDate(new Date().toISOString().substring(0, 10))}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted hover:bg-muted/80 text-muted-foreground transition-all"
+                  >
+                    Today
+                  </button>
+                  {selectedDate && (
+                    <button
+                      onClick={() => setSelectedDate('')}
+                      className="px-2 py-1 rounded-lg text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition-all"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -11,8 +11,12 @@ export class UserRepository extends BaseTenantRepository<User> {
   }
 
   async findByEmail(email: string): Promise<User | null> {
+    if (!email) return null;
+    const cleanEmail = email.trim().toLowerCase();
     return this.db.user.findFirst({
-      where: { email },
+      where: {
+        email: { equals: cleanEmail, mode: 'insensitive' },
+      },
     });
   }
 }

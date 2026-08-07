@@ -45,6 +45,8 @@ import {
   Building2,
   ListTodo,
   AlertCircle,
+  Globe,
+  Lock,
 } from 'lucide-react';
 
 export interface PortalChildItem {
@@ -111,10 +113,10 @@ const rawPortalNavGroups: PortalNavGroup[] = [
         icon: HardDrive,
         anyPermission: ['it.manage', 'asset.assign'],
         children: [
-          { name: 'Hardware Allocation', href: '/portal/it', icon: Laptop },
-          { name: 'Software Licenses', href: '/portal/it', icon: Key },
-          { name: 'Password & MFA Reset', href: '/portal/it', icon: ShieldCheck },
-          { name: 'Security Alert Dispatch', href: '/portal/it', icon: AlertCircle },
+          { name: 'Assets & Depreciation', href: '/portal/it/assets', icon: Laptop },
+          { name: 'Identity & SSO / SCIM', href: '/portal/it/identity', icon: Globe },
+          { name: 'Helpdesk SLA Queue', href: '/portal/it/helpdesk', icon: Timer },
+          { name: 'Software & Key Vault', href: '/portal/it/software', icon: Lock },
         ],
       },
     ],

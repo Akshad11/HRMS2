@@ -222,10 +222,11 @@ export class PortalController {
   async getSubordinateTimesheets(
     @CurrentUser() user: any,
     @Query('month') month?: string,
+    @Query('date') date?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.getSubordinateTimesheets(user.id, tenantId, month);
+    return this.portalService.getSubordinateTimesheets(user.id, tenantId, month, date);
   }
 
   @Get('subordinates/leaves')
@@ -256,5 +257,75 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.updateSubordinateTimesheetStatus(user.id, tenantId, body.timesheetId, body.status);
+  }
+
+  // ─── IT Infrastructure Console ──────────────────────────────────────────────
+  @Get('it/assets')
+  async getItAssetsOverview(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getItAssetsOverview(tenantId);
+  }
+
+  @Get('it/employees-assets')
+  async getEmployeeAssetsList(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getEmployeeAssetsList(tenantId);
+  }
+
+  @Post('it/assets')
+  async createItAsset(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.createItAsset(tenantId, body);
+  }
+
+  @Put('it/assets/:id/assign')
+  async assignItAsset(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body('assignedToId') assignedToId: string | null,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.assignItAsset(tenantId, id, assignedToId);
+  }
+
+  @Get('it/helpdesk')
+  async getItHelpdeskTickets(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getItHelpdeskTickets(tenantId);
+  }
+
+  @Put('it/helpdesk/:id/status')
+  async updateItHelpdeskStatus(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body('status') status: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.updateItHelpdeskStatus(tenantId, id, status);
+  }
+
+  @Post('it/sso/kill-switch')
+  async executeKillSwitch(
+    @CurrentUser() user: any,
+    @Body('email') email: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.executeKillSwitch(tenantId, email);
   }
 }

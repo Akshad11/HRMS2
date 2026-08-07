@@ -28,6 +28,7 @@ export function AuthGuard({ children }: GuardProps) {
       const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('aegis-refresh-token') : null;
       const hasAuth = isAuthenticated && user && (getAccessToken() || refreshToken);
       const isPublicPath =
+        pathname === '/' ||
         pathname === '/login' ||
         pathname === '/admin/login' ||
         pathname === '/super-login' ||
@@ -41,7 +42,7 @@ export function AuthGuard({ children }: GuardProps) {
         } else if (pathname.startsWith('/portal')) {
           router.push('/login');
         } else {
-          router.push('/super-login');
+          router.push('/login');
         }
       }
     }
@@ -56,11 +57,11 @@ export function AuthGuard({ children }: GuardProps) {
       } else if (pathname.startsWith('/portal')) {
         router.push('/login');
       } else {
-        router.push('/super-login');
+        router.push('/login');
       }
     };
     const handleForbiddenEvent = () => {
-      router.push('/unauthorized');
+      // Don't auto-redirect to unauthorized page unless explicitly triggered
     };
 
     window.addEventListener('auth-logout-event', handleLogoutEvent);

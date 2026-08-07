@@ -131,9 +131,6 @@ apiClient.interceptors.response.use(
     if (status === 403) {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('auth-forbidden-event'));
-        if (window.location.pathname !== '/unauthorized') {
-          window.location.href = '/unauthorized';
-        }
       }
       return Promise.reject(error);
     }

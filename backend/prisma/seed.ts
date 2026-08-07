@@ -179,10 +179,16 @@ async function main() {
       data: { tenantId: acmeTenant.id, name: 'New York Office', city: 'New York', country: 'USA', isHeadquarters: false },
     });
 
-    // Employees
+    // Employees & Corresponding User Accounts
+    const userPassHash = await bcrypt.hash('User@123', 10);
+
+    const user1 = await prisma.user.create({
+      data: { tenantId: acmeTenant.id, email: 'sarah.j@acme.com', passwordHash: userPassHash, isActive: true },
+    });
     const emp1 = await prisma.employee.create({
       data: {
         tenantId: acmeTenant.id,
+        userId: user1.id,
         employeeId: 'EMP-1001',
         firstName: 'Sarah',
         lastName: 'Jenkins',
@@ -197,9 +203,13 @@ async function main() {
       },
     });
 
+    const user2 = await prisma.user.create({
+      data: { tenantId: acmeTenant.id, email: 'alex.r@acme.com', passwordHash: userPassHash, isActive: true },
+    });
     const emp2 = await prisma.employee.create({
       data: {
         tenantId: acmeTenant.id,
+        userId: user2.id,
         employeeId: 'EMP-1002',
         firstName: 'Alex',
         lastName: 'Rivera',
@@ -214,9 +224,13 @@ async function main() {
       },
     });
 
+    const user3 = await prisma.user.create({
+      data: { tenantId: acmeTenant.id, email: 'david.c@acme.com', passwordHash: userPassHash, isActive: true },
+    });
     const emp3 = await prisma.employee.create({
       data: {
         tenantId: acmeTenant.id,
+        userId: user3.id,
         employeeId: 'EMP-1003',
         firstName: 'David',
         lastName: 'Chen',

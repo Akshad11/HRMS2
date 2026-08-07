@@ -138,8 +138,8 @@ export function CompanyAdminLayout({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (user) {
       const role = (user.role || '').toLowerCase();
-      if (role !== 'admin' && role !== 'super_admin') {
-        router.replace('/unauthorized');
+      if (role !== 'admin' && role !== 'super_admin' && role !== 'tenant_admin' && role !== 'company_admin') {
+        router.replace('/portal');
       }
     }
   }, [user, router]);

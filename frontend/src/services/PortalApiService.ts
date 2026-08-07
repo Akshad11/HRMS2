@@ -190,8 +190,8 @@ export class PortalApiService {
     return response.data;
   }
 
-  static async getSubordinateTimesheets(month?: string): Promise<any[]> {
-    const response = await apiClient.get<any[]>('/portal/subordinates/timesheets', { params: { month } });
+  static async getSubordinateTimesheets(month?: string, date?: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/subordinates/timesheets', { params: { month, date } });
     return response.data;
   }
 
@@ -207,6 +207,41 @@ export class PortalApiService {
 
   static async updateSubordinateTimesheetStatus(timesheetId: string, status: string): Promise<any> {
     const response = await apiClient.put('/portal/subordinates/timesheet-status', { timesheetId, status });
+    return response.data;
+  }
+
+  static async getItAssetsOverview(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/it/assets');
+    return response.data;
+  }
+
+  static async getEmployeeAssetsList(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/it/employees-assets');
+    return response.data;
+  }
+
+  static async createItAsset(dto: { name: string; category: string; serialNumber: string; status?: string }): Promise<any> {
+    const response = await apiClient.post('/portal/it/assets', dto);
+    return response.data;
+  }
+
+  static async assignItAsset(id: string, assignedToId: string | null): Promise<any> {
+    const response = await apiClient.put(`/portal/it/assets/${id}/assign`, { assignedToId });
+    return response.data;
+  }
+
+  static async getItHelpdeskTickets(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/it/helpdesk');
+    return response.data;
+  }
+
+  static async updateItHelpdeskStatus(id: string, status: string): Promise<any> {
+    const response = await apiClient.put(`/portal/it/helpdesk/${id}/status`, { status });
+    return response.data;
+  }
+
+  static async executeKillSwitch(email: string): Promise<any> {
+    const response = await apiClient.post('/portal/it/sso/kill-switch', { email });
     return response.data;
   }
 }
