@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { isUuid } from '../../shared/utils/uuid.util';
 
 @Injectable()
 export class PortalService {
@@ -7,33 +8,63 @@ export class PortalService {
 
   // ─── Profile ─────────────────────────────────────────────────────────────
   async getProfile(userId: string, tenantId: string) {
-    const user = await this.db.user.findUnique({
-      where: { id: userId },
-      include: {
-        userRoles: { include: { role: true } },
-      },
-    });
+    const user = isUuid(userId)
+      ? await this.db.user.findUnique({
+          where: { id: userId },
+          include: {
+            userRoles: { include: { role: true } },
+          },
+        })
+      : null;
+
     if (!user) throw new NotFoundException('User profile not found');
 
-    const employee = await this.db.employee.findFirst({
-      where: { email: user.email, tenantId },
-      include: {
-        department: true,
-        designation: true,
-        branch: true,
-        shift: true,
-      },
-    });
+    let employee = isUuid(tenantId)
+      ? await this.db.employee.findFirst({
+          where: {
+            OR: [
+              { email: { equals: user.email, mode: 'insensitive' } },
+              { userId: user.id },
+            ],
+            tenantId,
+          },
+          include: {
+            department: true,
+            designation: true,
+            branch: true,
+            shift: true,
+          },
+        })
+      : null;
 
-    const roles = user.userRoles.map((ur) => ur.role.code);
+    if (!employee) {
+      employee = await this.db.employee.findFirst({
+        where: {
+          OR: [
+            { email: { equals: user.email, mode: 'insensitive' } },
+            { userId: user.id },
+          ],
+        },
+        include: {
+          department: true,
+          designation: true,
+          branch: true,
+          shift: true,
+        },
+      });
+    }
+
+    const roles = user.userRoles ? user.userRoles.map((ur) => ur.role.code) : [];
     const permissionsSet = new Set<string>();
 
-    for (const ur of user.userRoles) {
-      const rps = await this.db.rolePermission.findMany({
-        where: { roleId: ur.roleId },
-        include: { permission: true },
-      });
-      rps.forEach((rp) => permissionsSet.add(rp.permission.code));
+    if (user.userRoles) {
+      for (const ur of user.userRoles) {
+        const rps = await this.db.rolePermission.findMany({
+          where: { roleId: ur.roleId },
+          include: { permission: true },
+        });
+        rps.forEach((rp) => permissionsSet.add(rp.permission.code));
+      }
     }
 
     if (employee && (employee as any).department?.permissions) {
@@ -48,13 +79,13 @@ export class PortalService {
         id: user.id,
         email: user.email,
         name: employee ? `${employee.firstName} ${employee.lastName}` : user.email.split('@')[0],
-        avatar: (user as any).avatar || null,
+        avatar: (user as any).avatar || (employee as any)?.avatar || null,
         roles,
         permissions: Array.from(permissionsSet),
-        tenantId: user.tenantId || tenantId,
+        tenantId: user.tenantId || (employee as any)?.tenantId || (isUuid(tenantId) ? tenantId : null),
       },
       employee: employee || {
-        id: 'emp-me',
+        id: null,
         employeeId: 'EMP-SELF',
         firstName: user.email.split('@')[0],
         lastName: 'User',
@@ -70,18 +101,19 @@ export class PortalService {
     if (!user) throw new NotFoundException('User profile not found');
 
     let employee = await this.db.employee.findFirst({
-      where: { email: user.email, tenantId },
+      where: {
+        OR: [
+          { email: { equals: user.email, mode: 'insensitive' } },
+          ...(user.id ? [{ userId: user.id }] : []),
+        ],
+      },
     });
-
-    if (!employee && user.id) {
-      employee = await this.db.employee.findFirst({
-        where: { userId: user.id },
-      });
-    }
 
     if (!employee) {
       throw new BadRequestException('No employee record is linked to this user account.');
     }
+
+    const newEmail = dto.email && dto.email.trim() ? dto.email.trim().toLowerCase() : null;
 
     const updatedEmployee = await (this.db.employee as any).update({
       where: { id: employee.id },
@@ -90,8 +122,18 @@ export class PortalService {
         lastName: dto.lastName !== undefined ? dto.lastName : employee.lastName,
         phone: dto.phone !== undefined ? dto.phone : employee.phone,
         avatar: dto.avatar !== undefined ? dto.avatar : employee.avatar,
+        ...(newEmail ? { email: newEmail } : {}),
       },
     });
+
+    if (newEmail && newEmail !== user.email.trim().toLowerCase()) {
+      await this.db.user.update({
+        where: { id: user.id },
+        data: { email: newEmail },
+      }).catch((err) => {
+        console.warn(`[Sync User Email] Failed to update user ${user.id}:`, err.message);
+      });
+    }
 
     return updatedEmployee;
   }
@@ -133,24 +175,26 @@ export class PortalService {
     const todayStr = clientDate || new Date().toISOString().split('T')[0];
     const profileData = await this.getProfile(userId, tenantId);
     const empId = profileData.employee?.id;
+    const validEmpId = isUuid(empId) ? empId : null;
+    const validTenantId = isUuid(tenantId) ? tenantId : isUuid(profileData.user.tenantId) ? profileData.user.tenantId : null;
 
     // Today's attendance
-    const todayAttendance: any = empId
-      ? await (this.db.attendance as any).findFirst({ where: { employeeId: empId, date: todayStr } })
+    const todayAttendance: any = validEmpId
+      ? await (this.db.attendance as any).findFirst({ where: { employeeId: validEmpId, date: todayStr } })
       : null;
 
     // Leave Balances
-    const userAllocations = empId
-      ? await (this.db as any).leaveAllocation.findMany({ where: { employeeId: empId } })
+    const userAllocations = validEmpId
+      ? await (this.db as any).leaveAllocation.findMany({ where: { employeeId: validEmpId } })
       : [];
 
     const sickAlloc = userAllocations.find((a: any) => a.leaveType.toLowerCase().includes('sick'))?.allocatedDays ?? 10;
     const casualAlloc = userAllocations.find((a: any) => a.leaveType.toLowerCase().includes('casual'))?.allocatedDays ?? 12;
     const earnedAlloc = userAllocations.find((a: any) => a.leaveType.toLowerCase().includes('earned') || a.leaveType.toLowerCase().includes('paid'))?.allocatedDays ?? 15;
 
-    const approvedLeaves = empId
+    const approvedLeaves = validEmpId
       ? await this.db.leaveRequest.aggregate({
-          where: { employeeId: empId, status: 'Approved' },
+          where: { employeeId: validEmpId, status: 'Approved' },
           _sum: { daysCount: true },
         })
       : { _sum: { daysCount: 0 } };
@@ -165,8 +209,8 @@ export class PortalService {
     };
 
     // Assigned Assets
-    const assignedAssets = empId
-      ? await this.db.asset.findMany({ where: { assignedToId: empId } })
+    const assignedAssets = validEmpId
+      ? await this.db.asset.findMany({ where: { assignedToId: validEmpId } })
       : [];
 
     // Fetch assigned shift details & lunch break time
@@ -175,9 +219,9 @@ export class PortalService {
     let breakDuration = 60;
     let lunchBreakTime = '01:00 PM - 02:00 PM (60 min Lunch Break)';
 
-    if (empId) {
+    if (validEmpId) {
       const empWithShift = await (this.db.employee as any).findUnique({
-        where: { id: empId },
+        where: { id: validEmpId },
         include: { shift: true },
       });
       if (empWithShift?.shift) {
@@ -191,21 +235,21 @@ export class PortalService {
 
     // Open Helpdesk Tickets
     const helpdeskTickets = await this.db.helpdeskTicket.findMany({
-      where: { tenantId },
+      where: validTenantId ? { tenantId: validTenantId } : {},
       orderBy: { createdAt: 'desc' },
       take: 5,
     });
 
     // Announcements
     const announcements = await this.db.announcement.findMany({
-      where: { tenantId },
+      where: validTenantId ? { tenantId: validTenantId } : {},
       orderBy: { createdAt: 'desc' },
       take: 5,
     });
 
     // Pending Approvals Count
     const pendingApprovalsCount = await this.db.leaveRequest.count({
-      where: { tenantId, status: 'Pending' },
+      where: validTenantId ? { tenantId: validTenantId, status: 'Pending' } : { status: 'Pending' },
     });
 
     const attendanceStats = this.calculateAttendanceStats(todayAttendance);
@@ -348,7 +392,7 @@ export class PortalService {
   async clockIn(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
-    if (!empId) throw new BadRequestException('Employee record not linked to user account.');
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
@@ -385,9 +429,12 @@ export class PortalService {
         },
       });
     } else {
+      const validTenantId = isUuid(tenantId) ? tenantId : isUuid(profile.user.tenantId) ? profile.user.tenantId : null;
+      if (!validTenantId) throw new BadRequestException('Tenant isolation ID is missing or invalid.');
+
       attendance = await (this.db.attendance as any).create({
         data: {
-          tenantId,
+          tenantId: validTenantId,
           employeeId: empId,
           date: todayStr,
           checkIn: nowTime,
@@ -408,7 +455,7 @@ export class PortalService {
   async clockOut(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
-    if (!empId) throw new BadRequestException('Employee record not linked to user account.');
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
@@ -471,7 +518,7 @@ export class PortalService {
   async startBreak(userId: string, tenantId: string, breakType: 'LUNCH' | 'SHORT_BREAK' = 'LUNCH', body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
-    if (!empId) throw new BadRequestException('Employee record not linked to user account.');
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
@@ -506,7 +553,7 @@ export class PortalService {
   async endBreak(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
-    if (!empId) throw new BadRequestException('Employee record not linked to user account.');
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
@@ -549,7 +596,7 @@ export class PortalService {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
 
-    if (!empId) return [];
+    if (!isUuid(empId)) return [];
 
     const records = await this.db.attendance.findMany({
       where: { employeeId: empId },
@@ -572,11 +619,14 @@ export class PortalService {
   async applyLeave(userId: string, tenantId: string, dto: any) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
-    if (!empId) throw new BadRequestException('Employee record not linked');
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
+
+    const validTenantId = isUuid(tenantId) ? tenantId : isUuid(profile.user.tenantId) ? profile.user.tenantId : null;
+    if (!validTenantId) throw new BadRequestException('Tenant isolation ID is missing or invalid.');
 
     return this.db.leaveRequest.create({
       data: {
-        tenantId,
+        tenantId: validTenantId,
         employeeId: empId,
         leaveType: dto.leaveType || 'Casual',
         startDate: dto.startDate,
@@ -592,7 +642,7 @@ export class PortalService {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
 
-    if (!empId) return [];
+    if (!isUuid(empId)) return [];
 
     return this.db.leaveRequest.findMany({
       where: { employeeId: empId },
@@ -604,7 +654,20 @@ export class PortalService {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
 
-    if (!empId) return [];
+    if (!isUuid(empId)) {
+      const defaultTypes = [
+        { leaveType: 'Casual Leave', allocatedDays: 12 },
+        { leaveType: 'Sick Leave', allocatedDays: 10 },
+        { leaveType: 'Earned Leave', allocatedDays: 15 },
+      ];
+      return defaultTypes.map((def, idx) => ({
+        id: `default-${idx}`,
+        leaveType: def.leaveType,
+        allocatedDays: def.allocatedDays,
+        usedDays: 0,
+        remainingDays: def.allocatedDays,
+      }));
+    }
 
     // Fetch custom leave allocations configured for this employee
     const allocations = await (this.db as any).leaveAllocation.findMany({

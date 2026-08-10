@@ -2,6 +2,7 @@ import { Controller, Get, Post, Put, Body, Param, Headers, Query, UseGuards } fr
 import { PortalService } from './portal.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
+import { isUuid } from '../../shared/utils/uuid.util';
 
 @Controller('portal')
 @UseGuards(JwtAuthGuard)
@@ -9,7 +10,9 @@ export class PortalController {
   constructor(private readonly portalService: PortalService) {}
 
   private resolveTenantId(user: any, headerTenantId?: string): string {
-    return user?.tenantId || headerTenantId || 'tn_1';
+    if (user?.tenantId && isUuid(user.tenantId)) return user.tenantId;
+    if (headerTenantId && isUuid(headerTenantId)) return headerTenantId;
+    return '';
   }
 
   @Get('profile')

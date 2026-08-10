@@ -14,6 +14,7 @@ import { CompanyService } from './company.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { Public } from '../../shared/decorators/public.decorator';
+import { isUuid } from '../../shared/utils/uuid.util';
 
 @Controller('company')
 @UseGuards(JwtAuthGuard)
@@ -21,7 +22,10 @@ export class CompanyController {
   constructor(private readonly companyService: CompanyService) {}
 
   private resolveTenantId(user: any, headerTenantId?: string, queryTenantId?: string): string {
-    return user?.tenantId || headerTenantId || queryTenantId || 'tn_1';
+    if (user?.tenantId && isUuid(user.tenantId)) return user.tenantId;
+    if (headerTenantId && isUuid(headerTenantId)) return headerTenantId;
+    if (queryTenantId && isUuid(queryTenantId)) return queryTenantId;
+    return '';
   }
 
   // ─── Dashboard Stats ───────────────────────────────────────────────────────

@@ -239,6 +239,14 @@ export class CompanyService {
   }
 
   async updateEmployee(tenantId: string, id: string, dto: any) {
+    const existingEmployee = await this.prisma.employee.findUnique({
+      where: { id },
+    });
+
+    if (!existingEmployee) {
+      throw new NotFoundException(`Employee with ID ${id} not found.`);
+    }
+
     const updateData: any = {
       ...(dto.firstName && { firstName: dto.firstName }),
       ...(dto.lastName && { lastName: dto.lastName }),
@@ -266,11 +274,41 @@ export class CompanyService {
       },
     };
 
-    return (this.prisma.employee as any).update({
+    const updatedEmployee = await (this.prisma.employee as any).update({
       where: { id },
       data: updateData,
       include,
     });
+
+    // Automatically sync email update to User table if email changed and user account exists
+    if (dto.email && dto.email.trim() && dto.email.trim().toLowerCase() !== existingEmployee.email.trim().toLowerCase()) {
+      const newEmail = dto.email.trim().toLowerCase();
+      let targetUserId = existingEmployee.userId;
+
+      if (!targetUserId) {
+        const userByOldEmail = await this.prisma.user.findFirst({
+          where: { email: { equals: existingEmployee.email, mode: 'insensitive' } },
+        });
+        if (userByOldEmail) {
+          targetUserId = userByOldEmail.id;
+          await (this.prisma.employee as any).update({
+            where: { id },
+            data: { userId: userByOldEmail.id },
+          }).catch(() => {});
+        }
+      }
+
+      if (targetUserId) {
+        await this.prisma.user.update({
+          where: { id: targetUserId },
+          data: { email: newEmail },
+        }).catch((err) => {
+          console.warn(`[Sync User Email] Failed to update user ${targetUserId}:`, err.message);
+        });
+      }
+    }
+
+    return updatedEmployee;
   }
 
   async deleteEmployee(tenantId: string, id: string) {
