@@ -13,6 +13,7 @@ import {
 import { CompanyService } from './company.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
+import { Public } from '../../shared/decorators/public.decorator';
 
 @Controller('company')
 @UseGuards(JwtAuthGuard)
@@ -594,6 +595,7 @@ export class CompanyController {
   }
 
   // ─── Branding & Settings ───────────────────────────────────────────────────
+  @Public()
   @Get('branding')
   async getTenantBranding(
     @CurrentUser() user: any,

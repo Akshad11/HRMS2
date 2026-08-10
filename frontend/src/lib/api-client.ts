@@ -15,10 +15,10 @@ export const setAccessToken = (token: string | null) => {
 };
 
 export const getAccessToken = () => {
-  if (memoryAccessToken) return memoryAccessToken;
+  if (memoryAccessToken && memoryAccessToken !== 'null' && memoryAccessToken !== 'undefined') return memoryAccessToken;
   if (typeof window !== 'undefined') {
     const stored = localStorage.getItem('aegis-access-token');
-    if (stored) {
+    if (stored && stored !== 'null' && stored !== 'undefined') {
       memoryAccessToken = stored;
       return stored;
     }
@@ -137,6 +137,9 @@ apiClient.interceptors.response.use(
 
     // Prevent infinite loops on auth endpoints
     if (originalRequest?.url?.includes('/auth/login') || originalRequest?.url?.includes('/auth/refresh')) {
+      if (status === 401 && originalRequest?.url?.includes('/auth/refresh')) {
+        handleGlobalLogout();
+      }
       return Promise.reject(error);
     }
 

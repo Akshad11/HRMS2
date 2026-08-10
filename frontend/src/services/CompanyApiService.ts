@@ -458,8 +458,12 @@ export class CompanyApiService {
 
   // Branding
   static async getTenantBranding(): Promise<TenantBranding> {
-    const response = await apiClient.get<TenantBranding>('/company/branding');
-    return response.data;
+    try {
+      const response = await apiClient.get<TenantBranding>('/company/branding');
+      return response.data || { companyName: 'Acme Corporation' };
+    } catch {
+      return { companyName: 'Acme Corporation' };
+    }
   }
 
   static async updateTenantBranding(dto: Partial<TenantBranding>): Promise<TenantBranding> {

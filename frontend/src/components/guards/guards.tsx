@@ -9,6 +9,17 @@ interface GuardProps {
   children: React.ReactNode;
 }
 
+const PUBLIC_PATHS = [
+  '/',
+  '/login',
+  '/admin/login',
+  '/super-login',
+  '/login-admin',
+  '/unauthorized',
+];
+
+const checkIsPublicPath = (pathname: string) => PUBLIC_PATHS.includes(pathname);
+
 /**
  * 1. AuthGuard: Enforces authentication.
  * Prevents flash of sensitive data by suppressing content until authentication is verified.
@@ -27,13 +38,7 @@ export function AuthGuard({ children }: GuardProps) {
     if (isMounted) {
       const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('aegis-refresh-token') : null;
       const hasAuth = isAuthenticated && user && (getAccessToken() || refreshToken);
-      const isPublicPath =
-        pathname === '/' ||
-        pathname === '/login' ||
-        pathname === '/admin/login' ||
-        pathname === '/super-login' ||
-        pathname === '/login-admin' ||
-        pathname === '/unauthorized';
+      const isPublicPath = checkIsPublicPath(pathname);
 
       if (!hasAuth && !isPublicPath) {
         logout();
@@ -84,12 +89,7 @@ export function AuthGuard({ children }: GuardProps) {
 
   const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('aegis-refresh-token') : null;
   const hasAuth = isAuthenticated && user && (getAccessToken() || refreshToken);
-  const isPublicPath =
-    pathname === '/login' ||
-    pathname === '/admin/login' ||
-    pathname === '/super-login' ||
-    pathname === '/login-admin' ||
-    pathname === '/unauthorized';
+  const isPublicPath = checkIsPublicPath(pathname);
 
   if (!hasAuth && !isPublicPath) {
     return null; // Return empty space while redirecting
