@@ -26,6 +26,7 @@ import {
   GitPullRequest,
   BarChart3,
   ShieldCheck,
+  Database,
   Settings,
   Menu,
   X,
@@ -109,6 +110,7 @@ const companyNavGroups: NavGroup[] = [
     items: [
       { name: 'Reports & Analytics', href: '/company/reports', icon: BarChart3 },
       { name: 'Security Audit Logs', href: '/company/audit-logs', icon: ShieldCheck },
+      { name: 'Backup & Restore', href: '/company/settings/backup', icon: Database },
       { name: 'Company Settings', href: '/company/settings', icon: Settings },
     ],
   },
