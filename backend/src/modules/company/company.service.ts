@@ -77,13 +77,18 @@ export class CompanyService {
   }
 
   // ─── 2. Employees ─────────────────────────────────────────────────────────
-  async getEmployees(tenantIdInput: string) {
+  async getEmployees(tenantIdInput: string, status?: string) {
     const tenantId = await this.getValidTenantId(tenantIdInput);
     if (!tenantId) return [];
 
     const todayStr = new Date().toISOString().split('T')[0];
+    const whereClause: any = { tenantId };
+    if (status && status !== 'all') {
+      whereClause.status = status;
+    }
+
     const query: any = {
-      where: { tenantId },
+      where: whereClause,
       include: {
         department: true,
         designation: true,
@@ -341,6 +346,29 @@ export class CompanyService {
       data: updateData,
       include,
     });
+
+    // Automatically sync status update to User table if status changed
+    if (dto.status) {
+      let targetUserId = existingEmployee.userId;
+      if (!targetUserId) {
+        const userByOldEmail = await this.prisma.user.findFirst({
+          where: { email: { equals: existingEmployee.email, mode: 'insensitive' } },
+        });
+        if (userByOldEmail) {
+          targetUserId = userByOldEmail.id;
+        }
+      }
+
+      if (targetUserId) {
+        const isUserActive = dto.status === 'Active' || dto.status === 'OnLeave';
+        await this.prisma.user.update({
+          where: { id: targetUserId },
+          data: { isActive: isUserActive },
+        }).catch((err) => {
+          console.warn(`[Sync User Status] Failed to update user status for ${targetUserId}:`, err.message);
+        });
+      }
+    }
 
     // Automatically sync email update to User table if email changed and user account exists
     if (dto.email && dto.email.trim() && dto.email.trim().toLowerCase() !== existingEmployee.email.trim().toLowerCase()) {

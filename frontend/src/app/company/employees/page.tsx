@@ -19,6 +19,8 @@ import {
   MapPin,
   Briefcase,
   UserCheck,
+  UserX,
+  Power,
   ExternalLink,
   Edit,
   Trash2,
@@ -27,6 +29,7 @@ import {
   Lock,
   Eye,
   EyeOff,
+  Filter,
 } from 'lucide-react';
 
 export default function EmployeesPage() {
@@ -39,6 +42,9 @@ export default function EmployeesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [currencySymbol, setCurrencySymbol] = useState('$');
   const [isLoading, setIsLoading] = useState(true);
+
+  // Status Filter Tab State
+  const [statusTab, setStatusTab] = useState<'all' | 'Active' | 'OnLeave' | 'Deactivated'>('all');
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -62,7 +68,7 @@ export default function EmployeesPage() {
     setIsLoading(true);
     try {
       const [empList, deptList, desigList, branchList, branding] = await Promise.all([
-        CompanyApiService.getEmployees(),
+        CompanyApiService.getEmployees('all'),
         CompanyApiService.getDepartments(),
         CompanyApiService.getDesignations(),
         CompanyApiService.getBranches(),
@@ -123,6 +129,27 @@ export default function EmployeesPage() {
     }
   };
 
+  const handleToggleDeactivate = async (emp: Employee, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const isDeactivating = emp.status === 'Active' || emp.status === 'OnLeave';
+    const targetStatus = isDeactivating ? 'Deactivated' : 'Active';
+    const actionLabel = isDeactivating ? 'deactivate' : 'reactivate';
+
+    if (confirm(`Are you sure you want to ${actionLabel} ${emp.firstName} ${emp.lastName}? ${isDeactivating ? 'This will revoke portal access for this employee.' : 'This will restore portal access for this employee.'}`)) {
+      try {
+        await CompanyApiService.updateEmployee(emp.id, { status: targetStatus });
+        addToast({
+          type: isDeactivating ? 'warning' : 'success',
+          title: `Employee ${isDeactivating ? 'Deactivated' : 'Reactivated'}`,
+          message: `${emp.firstName} ${emp.lastName}'s status updated to ${targetStatus} and portal access ${isDeactivating ? 'revoked' : 'restored'}.`,
+        });
+        loadData();
+      } catch (err: any) {
+        addToast({ type: 'error', title: 'Action Failed', message: err.message || `Could not ${actionLabel} employee.` });
+      }
+    }
+  };
+
   const handleDeleteEmployee = async (id: string, name: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm(`Are you sure you want to delete and deactivate ${name}? This employee will be permanently removed and disabled from logging in.`)) {
@@ -140,6 +167,16 @@ export default function EmployeesPage() {
     }
   };
 
+  const activeCount = employees.filter((e) => e.status === 'Active').length;
+  const onLeaveCount = employees.filter((e) => e.status === 'OnLeave').length;
+  const deactivatedCount = employees.filter((e) => e.status === 'Deactivated' || e.status === 'Terminated').length;
+
+  const displayedEmployees = employees.filter((emp) => {
+    if (statusTab === 'all') return true;
+    if (statusTab === 'Deactivated') return emp.status === 'Deactivated' || emp.status === 'Terminated';
+    return emp.status === statusTab;
+  });
+
   const columns: ColumnDef<Employee>[] = [
     {
       key: 'name',
@@ -147,11 +184,11 @@ export default function EmployeesPage() {
       sortable: true,
       cell: (row) => (
         <Link href={`/company/employees/${row.id}`} className="flex items-center gap-3 group">
-          <div className="w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform">
+          <div className={`w-9 h-9 rounded-full ${row.status === 'Deactivated' || row.status === 'Terminated' ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 opacity-80' : 'bg-indigo-100 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'} border font-bold flex items-center justify-center text-xs shrink-0 group-hover:scale-105 transition-transform`}>
             {row.firstName.charAt(0)}{row.lastName.charAt(0)}
           </div>
           <div className="min-w-0">
-            <p className="font-bold text-sm text-foreground group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate flex items-center gap-1.5">
+            <p className={`font-bold text-sm ${row.status === 'Deactivated' || row.status === 'Terminated' ? 'text-muted-foreground line-through decoration-rose-400' : 'text-foreground'} group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate flex items-center gap-1.5`}>
               {row.firstName} {row.lastName}
             </p>
             <p className="text-[11px] text-muted-foreground font-mono">{row.employeeId}</p>
@@ -223,16 +260,40 @@ export default function EmployeesPage() {
       key: 'status',
       header: 'Status',
       sortable: true,
-      cell: (row) => (
-        <Badge variant={row.status === 'Active' ? 'success' : 'secondary'} className="text-[10px] font-bold">
-          {row.status}
-        </Badge>
-      ),
+      cell: (row) => {
+        if (row.status === 'Active') {
+          return (
+            <Badge variant="success" className="text-[10px] font-bold">
+              Active
+            </Badge>
+          );
+        }
+        if (row.status === 'OnLeave') {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900 text-[10px] font-bold">
+              On Leave
+            </span>
+          );
+        }
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-900 text-[10px] font-bold">
+            <UserX className="h-2.5 w-2.5" />
+            {row.status === 'Terminated' ? 'Terminated' : 'Deactivated'}
+          </span>
+        );
+      },
     },
     {
       key: 'clockStatus',
       header: 'Today Punch Status',
       cell: (row) => {
+        if (row.status === 'Deactivated' || row.status === 'Terminated') {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-400 text-[10px] font-medium italic">
+              Access Disabled
+            </span>
+          );
+        }
         const att = row.todayAttendance;
         const currentStatus = att?.currentStatus || 'NOT_CLOCKED_IN';
 
@@ -302,15 +363,38 @@ export default function EmployeesPage() {
           <Link href={`/company/employees/${row.id}`}>
             <Button variant="outline" size="sm" className="h-7 text-xs font-semibold gap-1.5 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950">
               <Edit className="h-3 w-3" />
-              View Details
+              Details
             </Button>
           </Link>
+          {row.status === 'Deactivated' || row.status === 'Terminated' ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => handleToggleDeactivate(row, e)}
+              className="h-7 text-xs font-semibold gap-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border-emerald-200 dark:border-emerald-900/60"
+              title="Reactivate Employee & Restore Portal Access"
+            >
+              <UserCheck className="h-3 w-3" />
+              Reactivate
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => handleToggleDeactivate(row, e)}
+              className="h-7 text-xs font-semibold gap-1.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/60 border-amber-200 dark:border-amber-900/60"
+              title="Deactivate Employee & Revoke Portal Access"
+            >
+              <UserX className="h-3 w-3" />
+              Deactivate
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
             onClick={(e) => handleDeleteEmployee(row.id, `${row.firstName} ${row.lastName}`, e)}
             className="h-7 text-xs font-semibold gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/60 border-red-200 dark:border-red-900/60"
-            title="Delete Employee & Deactivate Account"
+            title="Permanently Delete Employee Record"
           >
             <Trash2 className="h-3 w-3" />
             Delete
@@ -335,7 +419,7 @@ export default function EmployeesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Employee Directory"
-        description="Manage your global workforce, onboard employees, and maintain organizational roles."
+        description="Manage your global workforce, onboard employees, monitor active/deactivated staff, and adjust roles."
         actions={
           <Button onClick={() => setIsModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2">
             <Plus className="h-4 w-4" />
@@ -344,17 +428,92 @@ export default function EmployeesPage() {
         }
       />
 
+      {/* Filter Tabs Header */}
+      <div className="flex items-center justify-between gap-4 flex-wrap bg-card border border-border p-3 rounded-2xl">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setStatusTab('all')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              statusTab === 'all'
+                ? 'bg-indigo-600 text-white shadow-md'
+                : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            All Employees
+            <span className={`px-2 py-0.5 rounded-full text-[10px] ${statusTab === 'all' ? 'bg-white/20 text-white' : 'bg-background text-muted-foreground'}`}>
+              {employees.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setStatusTab('Active')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              statusTab === 'Active'
+                ? 'bg-emerald-600 text-white shadow-md'
+                : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <UserCheck className="h-3.5 w-3.5" />
+            Active
+            <span className={`px-2 py-0.5 rounded-full text-[10px] ${statusTab === 'Active' ? 'bg-white/20 text-white' : 'bg-background text-emerald-600 dark:text-emerald-400 font-bold'}`}>
+              {activeCount}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setStatusTab('OnLeave')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              statusTab === 'OnLeave'
+                ? 'bg-amber-600 text-white shadow-md'
+                : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            On Leave
+            <span className={`px-2 py-0.5 rounded-full text-[10px] ${statusTab === 'OnLeave' ? 'bg-white/20 text-white' : 'bg-background text-amber-600 dark:text-amber-400 font-bold'}`}>
+              {onLeaveCount}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setStatusTab('Deactivated')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              statusTab === 'Deactivated'
+                ? 'bg-rose-600 text-white shadow-md'
+                : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <UserX className="h-3.5 w-3.5" />
+            Deactivated
+            <span className={`px-2 py-0.5 rounded-full text-[10px] ${statusTab === 'Deactivated' ? 'bg-white/20 text-white' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold'}`}>
+              {deactivatedCount}
+            </span>
+          </button>
+        </div>
+
+        {deactivatedCount > 0 && statusTab !== 'Deactivated' && (
+          <button
+            onClick={() => setStatusTab('Deactivated')}
+            className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 px-3 py-1.5 rounded-xl"
+          >
+            <UserX className="h-3.5 w-3.5" />
+            View {deactivatedCount} Deactivated Employee{deactivatedCount > 1 ? 's' : ''}
+          </button>
+        )}
+      </div>
+
       {/* Main DataTable */}
       <div className="bg-card border border-border rounded-2xl p-6 shadow-xs">
         <DataTable
-          data={employees}
+          data={displayedEmployees}
           columns={columns}
           searchKey="firstName"
           searchPlaceholder="Search employees by name or ID..."
           pageSize={10}
           onRowClick={(row) => router.push(`/company/employees/${row.id}`)}
-          emptyStateTitle="No employees found"
-          emptyStateDescription="Onboard your first employee to get started."
+          emptyStateTitle={statusTab === 'Deactivated' ? 'No deactivated employees' : 'No employees found'}
+          emptyStateDescription={statusTab === 'Deactivated' ? 'All onboarded workforce staff are currently active.' : 'Onboard your first employee to get started.'}
         />
       </div>
 

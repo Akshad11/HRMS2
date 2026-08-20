@@ -18,7 +18,7 @@ export interface CreateEmployeeDto {
   phone?: string;
   joiningDate?: string;
   salary?: number;
-  status?: 'Active' | 'OnLeave' | 'Terminated';
+  status?: 'Active' | 'OnLeave' | 'Terminated' | 'Deactivated';
   departmentId?: string;
   designationId?: string;
   branchId?: string;
@@ -35,7 +35,7 @@ export interface Employee {
   gender?: 'Male' | 'Female' | 'Other';
   joiningDate: string;
   salary?: number;
-  status: 'Active' | 'OnLeave' | 'Terminated';
+  status: 'Active' | 'OnLeave' | 'Terminated' | 'Deactivated';
   departmentId?: string;
   designationId?: string;
   branchId?: string;
@@ -213,8 +213,9 @@ export class CompanyApiService {
   }
 
   // Employees
-  static async getEmployees(): Promise<Employee[]> {
-    const response = await apiClient.get<Employee[]>('/company/employees');
+  static async getEmployees(status?: string): Promise<Employee[]> {
+    const url = status && status !== 'all' ? `/company/employees?status=${encodeURIComponent(status)}` : '/company/employees';
+    const response = await apiClient.get<Employee[]>(url);
     return response.data || [];
   }
 

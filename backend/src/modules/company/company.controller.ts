@@ -45,9 +45,10 @@ export class CompanyController {
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('tenantId') queryTenantId?: string,
+    @Query('status') status?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId, queryTenantId);
-    return this.companyService.getEmployees(tenantId);
+    return this.companyService.getEmployees(tenantId, status);
   }
 
   @Post('employees')

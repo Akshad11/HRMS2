@@ -199,7 +199,7 @@ export default function EmployeeDetailsPage() {
   const [editBranchId, setEditBranchId] = useState('');
   const [editManagerId, setEditManagerId] = useState('');
   const [editSalary, setEditSalary] = useState('');
-  const [editStatus, setEditStatus] = useState<'Active' | 'OnLeave' | 'Terminated'>('Active');
+  const [editStatus, setEditStatus] = useState<'Active' | 'OnLeave' | 'Terminated' | 'Deactivated'>('Active');
   const [isSaving, setIsSaving] = useState(false);
 
   // Password Reset Modal State
@@ -375,6 +375,27 @@ export default function EmployeeDetailsPage() {
     }
   };
 
+  const handleToggleQuickStatus = async () => {
+    if (!employee) return;
+    const isDeactivated = employee.status === 'Deactivated' || employee.status === 'Terminated';
+    const targetStatus = isDeactivated ? 'Active' : 'Deactivated';
+    const actionLabel = isDeactivated ? 'reactivate' : 'deactivate';
+
+    if (confirm(`Are you sure you want to ${actionLabel} ${employee.firstName} ${employee.lastName}? ${isDeactivated ? 'This will restore portal access for this employee.' : 'This will revoke portal login access for this employee.'}`)) {
+      try {
+        await CompanyApiService.updateEmployee(employee.id, { status: targetStatus });
+        addToast({
+          type: isDeactivated ? 'success' : 'warning',
+          title: `Employee ${isDeactivated ? 'Reactivated' : 'Deactivated'}`,
+          message: `${employee.firstName} ${employee.lastName}'s status updated to ${targetStatus} and portal access ${isDeactivated ? 'restored' : 'revoked'}.`,
+        });
+        loadEmployeeData();
+      } catch (err: any) {
+        addToast({ type: 'error', title: 'Action Failed', message: err.message || `Could not ${actionLabel} employee.` });
+      }
+    }
+  };
+
   const handleDeleteEmployee = async () => {
     if (!employee) return;
     if (confirm(`Are you sure you want to delete and deactivate ${employee.firstName} ${employee.lastName}? This employee account will be permanently removed and login access deactivated.`)) {
@@ -415,6 +436,8 @@ export default function EmployeeDetailsPage() {
     );
   }
 
+  const isEmployeeDeactivated = employee.status === 'Deactivated' || employee.status === 'Terminated';
+
   return (
     <div className="space-y-8 select-none">
       {/* Top Navigation & Action Controls */}
@@ -427,6 +450,24 @@ export default function EmployeeDetailsPage() {
         </Link>
 
         <div className="flex items-center gap-3">
+          {isEmployeeDeactivated ? (
+            <Button
+              variant="outline"
+              onClick={handleToggleQuickStatus}
+              className="font-bold gap-2 text-xs border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+            >
+              <UserCheck className="h-4 w-4" /> Reactivate Access
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={handleToggleQuickStatus}
+              className="font-bold gap-2 text-xs border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+            >
+              <AlertCircle className="h-4 w-4" /> Deactivate Access
+            </Button>
+          )}
+
           <Button
             variant="outline"
             onClick={() => setIsResetModalOpen(true)}
@@ -448,6 +489,32 @@ export default function EmployeeDetailsPage() {
           </Button>
         </div>
       </div>
+
+      {/* Deactivated Employee Warning Banner */}
+      {isEmployeeDeactivated && (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300 shrink-0">
+              <AlertCircle className="h-5 w-5" />
+            </div>
+            <div>
+              <h4 className="font-extrabold text-sm flex items-center gap-2">
+                Employee Deactivated / Access Disabled
+              </h4>
+              <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5">
+                This employee&apos;s status is currently <strong>{employee.status}</strong>. Their login portal account is deactivated, preventing system access.
+              </p>
+            </div>
+          </div>
+          <Button
+            onClick={handleToggleQuickStatus}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 gap-1.5 shadow-sm"
+          >
+            <UserCheck className="h-4 w-4" />
+            Reactivate Employee Account
+          </Button>
+        </div>
+      )}
 
       {/* Header Banner Profile Card */}
       <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-xs relative overflow-hidden">
@@ -1042,6 +1109,7 @@ export default function EmployeeDetailsPage() {
                   >
                     <option value="Active">Active</option>
                     <option value="OnLeave">On Leave</option>
+                    <option value="Deactivated">Deactivated</option>
                     <option value="Terminated">Terminated</option>
                   </select>
                 </div>

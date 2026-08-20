@@ -342,6 +342,7 @@ function EmployeeDirectoryContent() {
                 <option value="all">All Statuses</option>
                 <option value="active">Active Only</option>
                 <option value="onleave">On Leave</option>
+                <option value="deactivated">Deactivated</option>
                 <option value="terminated">Terminated</option>
               </select>
             </div>
