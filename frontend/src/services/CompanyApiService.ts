@@ -524,4 +524,81 @@ export class CompanyApiService {
     const response = await apiClient.put<AttendanceRecord>(`/company/attendance/${id}/regularize`, dto);
     return response.data;
   }
+
+  // SMTP Configuration
+  static async getSmtpConfig(): Promise<SmtpConfig> {
+    const response = await apiClient.get<SmtpConfig>('/company/smtp');
+    return response.data;
+  }
+
+  static async updateSmtpConfig(dto: Partial<SmtpConfig>): Promise<SmtpConfig> {
+    const response = await apiClient.put<SmtpConfig>('/company/smtp', dto);
+    return response.data;
+  }
+
+  static async testSmtpConnection(dto: { testEmail: string; host?: string; port?: number; username?: string; password?: string; encryption?: string; fromEmail?: string; fromName?: string }): Promise<{ success: boolean; message: string; messageId?: string }> {
+    const response = await apiClient.post<{ success: boolean; message: string; messageId?: string }>('/company/smtp/test', dto);
+    return response.data;
+  }
+
+  // Email Templates & Management
+  static async getEmailTemplates(category?: string): Promise<EmailTemplate[]> {
+    const response = await apiClient.get<EmailTemplate[]>('/company/email-templates', {
+      params: { category },
+    });
+    return response.data || [];
+  }
+
+  static async getEmailTemplateById(id: string): Promise<EmailTemplate> {
+    const response = await apiClient.get<EmailTemplate>(`/company/email-templates/${id}`);
+    return response.data;
+  }
+
+  static async createEmailTemplate(dto: Partial<EmailTemplate>): Promise<EmailTemplate> {
+    const response = await apiClient.post<EmailTemplate>('/company/email-templates', dto);
+    return response.data;
+  }
+
+  static async updateEmailTemplate(id: string, dto: Partial<EmailTemplate>): Promise<EmailTemplate> {
+    const response = await apiClient.put<EmailTemplate>(`/company/email-templates/${id}`, dto);
+    return response.data;
+  }
+
+  static async deleteEmailTemplate(id: string): Promise<void> {
+    await apiClient.delete(`/company/email-templates/${id}`);
+  }
+
+  static async sendTestTemplateEmail(id: string, recipientEmail: string): Promise<{ success: boolean; message: string }> {
+    const response = await apiClient.post<{ success: boolean; message: string }>(`/company/email-templates/${id}/test`, { recipientEmail });
+    return response.data;
+  }
 }
+
+export interface SmtpConfig {
+  id?: string;
+  tenantId?: string;
+  host: string;
+  port: number;
+  username: string;
+  password?: string;
+  encryption: 'TLS' | 'SSL' | 'NONE';
+  fromEmail: string;
+  fromName: string;
+  isVerified?: boolean;
+}
+
+export interface EmailTemplate {
+  id: string;
+  tenantId?: string;
+  name: string;
+  code: string;
+  category: 'ONBOARDING' | 'LEAVE' | 'RECRUITMENT' | 'PAYROLL' | 'GENERAL' | string;
+  subject: string;
+  body: string;
+  placeholders: string[];
+  isSystem: boolean;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+

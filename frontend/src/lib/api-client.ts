@@ -122,10 +122,18 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
     const responseData: any = error.response?.data || {};
 
-    // Enhanced Error Logger
-    console.error(
-      `🚨 [API Response Error ${status || 'NETWORK_ERR'}] Path: ${originalRequest?.url || 'unknown'} | Message: "${responseData.message || error.message}" | Correlation ID: ${responseData.correlationId || 'N/A'} | Timestamp: ${responseData.timestamp || new Date().toISOString()}`
-    );
+    // Clean & Sanitize Error Message
+    let rawMsg = typeof responseData.message === 'string' ? responseData.message : error.message || '';
+    if (rawMsg.includes('findFirst') || rawMsg.includes('Inconsistent column data') || rawMsg.includes('UUID')) {
+      rawMsg = 'Requested resource unavailable or invalid ID format.';
+      if (responseData && typeof responseData === 'object') {
+        responseData.message = rawMsg;
+      }
+    }
+
+    if (process.env.NODE_ENV === 'development') {
+      console.warn(`[API ${status || 'ERR'}] ${originalRequest?.method?.toUpperCase()} ${originalRequest?.url}: ${rawMsg}`);
+    }
 
     // Handle 403 Forbidden (Permission Denied)
     if (status === 403) {

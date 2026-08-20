@@ -1,304 +1,242 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { HasPermission } from '@/components/shared/PermissionGuard';
-import { usePermissions } from '@/hooks/usePermissions';
-import { useUserStore } from '@/stores/useUserStore';
-import { useNotificationStore } from '@/stores/useNotificationStore';
+import { PortalApiService } from '@/services/PortalApiService';
+import { LegalStatsHeader } from '@/components/portal/legal/LegalStatsHeader';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
-  ShieldAlert,
-  FileText,
   Scale,
-  Award,
+  FileText,
+  FolderLock,
+  Settings2,
   ShieldCheck,
-  CheckCircle2,
-  Lock,
-  Play,
+  ArrowRight,
   Sparkles,
+  Lock,
+  Clock,
+  CheckCircle2,
+  ExternalLink,
+  ShieldAlert,
 } from 'lucide-react';
 
-export default function LegalPage() {
-  const { hasAnyPermission } = usePermissions();
-  const user = useUserStore((state) => state.user);
-  const addToast = useNotificationStore((state) => state.addToast);
+export default function LegalOverviewPage() {
+  const [vaultDocs, setVaultDocs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const [signature, setSignature] = useState('');
-  const [contractTitle, setContractTitle] = useState('');
-  const [ipTitle, setIpTitle] = useState('');
-  const [executing, setExecuting] = useState<string | null>(null);
-
-  const userRole = (user?.role || '').toLowerCase();
-  const isAdmin = userRole.includes('admin') || userRole === 'super_admin';
-
-  const isGranted = (perms: string[]) => {
-    if (isAdmin) return true;
-    return hasAnyPermission(perms);
-  };
-
-  const handleExecute = (actionName: string, requiredPerms: string[]) => {
-    if (!isGranted(requiredPerms)) {
-      addToast({
-        type: 'error',
-        title: 'Permission Denied',
-        message: `Action blocked: Required permission [${requiredPerms.join(', ')}] missing.`,
-      });
-      return;
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const docs = await PortalApiService.getLegalVault('All');
+        setVaultDocs(docs || []);
+      } catch {
+        setVaultDocs([]);
+      } finally {
+        setLoading(false);
+      }
     }
-
-    setExecuting(actionName);
-    setTimeout(() => {
-      setExecuting(null);
-      addToast({
-        type: 'success',
-        title: 'Legal Workflow Executed',
-        message: `Successfully executed "${actionName}". Enforced and logged in legal audit trail.`,
-      });
-    }, 500);
-  };
-
-  const handleRequestAccess = (perm: string) => {
-    addToast({
-      type: 'info',
-      title: 'Access Request Sent',
-      message: `Permission request for "${perm}" sent to Legal Counsel Administrator.`,
-    });
-  };
+    loadData();
+  }, []);
 
   return (
-    <HasPermission anyPermission={['legal.contracts', 'legal.manage', 'documents.view']}>
-      <div className="space-y-8">
-        
-        {/* Page Header */}
-        <PageHeader
-          title="Legal & Compliance Center"
-          description="Dedicated Legal workspace for employment contracts, NDA enforcement, IP disclosures, and GDPR regulatory compliance audits."
-        />
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 lg:p-8 space-y-6">
+      <PageHeader
+        title="Legal & Compliance Operations"
+        description="Manage enterprise non-disclosure agreements, contract vetting, document vaults, and compliance policy builders."
+      />
 
-        {/* Legal Overview Banner */}
-        <div className="p-6 rounded-3xl bg-gradient-to-br from-rose-950 via-slate-900 to-indigo-950 border border-rose-800/40 text-white shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 text-xs font-bold border border-rose-500/30">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Legal Operations Suite</span>
+      <LegalStatsHeader vaultCount={vaultDocs.length || 24} />
+
+      {/* Main Grid: Quick Action Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Card 1: Workflows & Compliance */}
+        <div className="relative group overflow-hidden rounded-2xl bg-gradient-to-b from-slate-900/90 via-slate-900/60 to-slate-900/90 border border-slate-800 p-6 backdrop-blur-xl shadow-xl transition-all duration-300 hover:border-amber-500/40 hover:shadow-amber-500/10">
+          <div className="flex items-center justify-between mb-4">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
+              <FileText className="h-6 w-6" />
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight">
-              Legal, Compliance & Policy Hub
-            </h2>
-            <p className="text-xs text-rose-200">
-              Enforce corporate non-disclosure agreements, contract vetting, and regulatory data privacy policies.
-            </p>
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Active Workflows
+            </span>
           </div>
-
-          <div className="flex items-center gap-2 font-mono text-xs bg-slate-950/80 p-3 rounded-2xl border border-slate-800">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <span className="text-slate-400">Audit Status:</span>
-            <span className="text-emerald-400 font-bold">99.4% Compliant</span>
+          <h3 className="text-xl font-bold text-slate-100 mb-2 group-hover:text-amber-300 transition-colors">
+            Workflows & Compliance
+          </h3>
+          <p className="text-sm text-slate-400 mb-6 leading-relaxed">
+            Execute binding NDA e-signatures, request contract vetting from legal counsel, file IP invention disclosures, and track legal audit trails.
+          </p>
+          <div className="space-y-2.5 mb-6 text-xs text-slate-300">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Employment NDA E-Signatures</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Contract Vetting & Review Queue</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>IP Invention Disclosure Filing</span>
+            </div>
           </div>
+          <Link href="/portal/legal/workflows">
+            <Button className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold shadow-lg shadow-amber-500/20 gap-2">
+              Open Workflows <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
         </div>
 
-        {/* ─── 4 LEGAL WORKFLOW MODULES ──────────────────────────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-          {/* Workflow 1: NDA Sign-off */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 flex flex-col justify-between shadow-xl">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="p-2.5 rounded-2xl bg-rose-600/20 text-rose-400">
-                  <FileText className="h-5 w-5" />
-                </div>
-                {isGranted(['legal.contracts', 'legal.manage', 'documents.view']) ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
-                    <CheckCircle2 className="h-3 w-3" /> Granted (legal.contracts)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold">
-                    <Lock className="h-3 w-3" /> Locked (legal.contracts)
-                  </span>
-                )}
-              </div>
-              <h3 className="text-base font-bold text-white">1. Employment NDA & Confidentiality Sign-off</h3>
-              <p className="text-xs text-slate-400">
-                Digitally sign non-disclosure agreements and corporate trade secret protection policy sign-offs.
-              </p>
-
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono text-slate-300 space-y-1">
-                <div className="flex justify-between">
-                  <span>Agreement:</span>
-                  <span className="text-white font-bold">Corporate NDA v2026</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Status:</span>
-                  <span className="text-amber-400 font-bold">Awaiting Electronic Signature</span>
-                </div>
-              </div>
+        {/* Card 2: Document Vault */}
+        <div className="relative group overflow-hidden rounded-2xl bg-gradient-to-b from-slate-900/90 via-slate-900/60 to-slate-900/90 border border-slate-800 p-6 backdrop-blur-xl shadow-xl transition-all duration-300 hover:border-indigo-500/40 hover:shadow-indigo-500/10">
+          <div className="flex items-center justify-between mb-4">
+            <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+              <FolderLock className="h-6 w-6" />
             </div>
-
-            {isGranted(['legal.contracts', 'legal.manage', 'documents.view']) ? (
-              <div className="space-y-2 pt-2">
-                <Input
-                  placeholder="Type full legal name to sign e.g. John Doe"
-                  value={signature}
-                  onChange={(e) => setSignature(e.target.value)}
-                  className="bg-slate-950 border-slate-800 text-xs text-white font-mono"
-                />
-                <Button
-                  onClick={() => handleExecute('NDA Digital Sign-off', ['legal.contracts', 'legal.manage'])}
-                  disabled={executing === 'NDA Digital Sign-off' || !signature}
-                  className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-1.5 min-h-[38px] rounded-xl"
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  {executing === 'NDA Digital Sign-off' ? 'Enforcing...' : 'Sign & Enforce NDA'}
-                </Button>
-              </div>
-            ) : (
-              <Button onClick={() => handleRequestAccess('legal.contracts')} variant="outline" className="w-full border-amber-600/40 text-amber-300 hover:bg-amber-950/40 text-xs">
-                Request Access
-              </Button>
-            )}
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              Encrypted Storage
+            </span>
           </div>
-
-          {/* Workflow 2: Contract Vetting Request */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 flex flex-col justify-between shadow-xl">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="p-2.5 rounded-2xl bg-rose-600/20 text-rose-400">
-                  <Scale className="h-5 w-5" />
-                </div>
-                {isGranted(['legal.manage', 'legal.contracts']) ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
-                    <CheckCircle2 className="h-3 w-3" /> Granted (legal.manage)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold">
-                    <Lock className="h-3 w-3" /> Locked (legal.manage)
-                  </span>
-                )}
-              </div>
-              <h3 className="text-base font-bold text-white">2. Legal Contract Review & Vetting</h3>
-              <p className="text-xs text-slate-400">
-                Submit vendor, client, or contractor agreements for legal risk audit and approval.
-              </p>
-
-              <Input
-                placeholder="Contract title / vendor name..."
-                value={contractTitle}
-                onChange={(e) => setContractTitle(e.target.value)}
-                className="bg-slate-950 border-slate-800 text-xs text-white"
-              />
+          <h3 className="text-xl font-bold text-slate-100 mb-2 group-hover:text-indigo-300 transition-colors">
+            Enterprise Document Vault
+          </h3>
+          <p className="text-sm text-slate-400 mb-6 leading-relaxed">
+            Secure, encrypted legal repository for employment agreements, privacy guidelines, corporate policies, and compliance archives.
+          </p>
+          <div className="space-y-2.5 mb-6 text-xs text-slate-300">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Strict Confidentiality Access Controls</span>
             </div>
-
-            {isGranted(['legal.manage', 'legal.contracts']) ? (
-              <Button
-                onClick={() => handleExecute('Contract Review Request', ['legal.manage', 'legal.contracts'])}
-                disabled={executing === 'Contract Review Request'}
-                className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-1.5 min-h-[38px] rounded-xl"
-              >
-                <Play className="h-3.5 w-3.5" />
-                {executing === 'Contract Review Request' ? 'Submitting...' : 'Request Contract Vetting'}
-              </Button>
-            ) : (
-              <Button onClick={() => handleRequestAccess('legal.manage')} variant="outline" className="w-full border-amber-600/40 text-amber-300 hover:bg-amber-950/40 text-xs">
-                Request Access
-              </Button>
-            )}
-          </div>
-
-          {/* Workflow 3: IP Disclosure */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 flex flex-col justify-between shadow-xl">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="p-2.5 rounded-2xl bg-rose-600/20 text-rose-400">
-                  <Award className="h-5 w-5" />
-                </div>
-                {isGranted(['legal.ip', 'legal.manage']) ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
-                    <CheckCircle2 className="h-3 w-3" /> Granted (legal.ip)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold">
-                    <Lock className="h-3 w-3" /> Locked (legal.ip)
-                  </span>
-                )}
-              </div>
-              <h3 className="text-base font-bold text-white">3. Intellectual Property Disclosure</h3>
-              <p className="text-xs text-slate-400">
-                File technical invention disclosures, software patents, and proprietary rights registration.
-              </p>
-
-              <Input
-                placeholder="Invention title or software module..."
-                value={ipTitle}
-                onChange={(e) => setIpTitle(e.target.value)}
-                className="bg-slate-950 border-slate-800 text-xs text-white"
-              />
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Categorized Legal Search & Tags</span>
             </div>
-
-            {isGranted(['legal.ip', 'legal.manage']) ? (
-              <Button
-                onClick={() => handleExecute('IP Disclosure', ['legal.ip', 'legal.manage'])}
-                disabled={executing === 'IP Disclosure'}
-                className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-1.5 min-h-[38px] rounded-xl"
-              >
-                <Play className="h-3.5 w-3.5" />
-                {executing === 'IP Disclosure' ? 'Filing Patent...' : 'File IP Invention Disclosure'}
-              </Button>
-            ) : (
-              <Button onClick={() => handleRequestAccess('legal.ip')} variant="outline" className="w-full border-amber-600/40 text-amber-300 hover:bg-amber-950/40 text-xs">
-                Request Access
-              </Button>
-            )}
-          </div>
-
-          {/* Workflow 4: GDPR Compliance Audit */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 flex flex-col justify-between shadow-xl">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="p-2.5 rounded-2xl bg-rose-600/20 text-rose-400">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                {isGranted(['legal.compliance', 'legal.contracts', 'documents.view']) ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
-                    <CheckCircle2 className="h-3 w-3" /> Granted (legal.compliance)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold">
-                    <Lock className="h-3 w-3" /> Locked (legal.compliance)
-                  </span>
-                )}
-              </div>
-              <h3 className="text-base font-bold text-white">4. GDPR & Data Privacy Verification</h3>
-              <p className="text-xs text-slate-400">
-                Re-certify adherence to data privacy regulations and customer data isolation policies.
-              </p>
-
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs text-emerald-400 flex items-center gap-2 font-mono">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Annual Data Protection Certificate Active</span>
-              </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>PDF In-App Document Viewer</span>
             </div>
-
-            {isGranted(['legal.compliance', 'legal.contracts', 'documents.view']) ? (
-              <Button
-                onClick={() => handleExecute('GDPR Compliance Verification', ['legal.compliance', 'legal.contracts'])}
-                disabled={executing === 'GDPR Compliance Verification'}
-                className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs gap-1.5 min-h-[38px] rounded-xl"
-              >
-                <Play className="h-3.5 w-3.5" />
-                {executing === 'GDPR Compliance Verification' ? 'Verifying...' : 'Re-certify Privacy Audit'}
-              </Button>
-            ) : (
-              <Button onClick={() => handleRequestAccess('legal.compliance')} variant="outline" className="w-full border-amber-600/40 text-amber-300 hover:bg-amber-950/40 text-xs">
-                Request Access
-              </Button>
-            )}
           </div>
-
+          <Link href="/portal/legal/vault">
+            <Button className="w-full bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-bold shadow-lg shadow-indigo-500/20 gap-2">
+              Explore Vault <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
         </div>
 
+        {/* Card 3: Template Builder */}
+        <div className="relative group overflow-hidden rounded-2xl bg-gradient-to-b from-slate-900/90 via-slate-900/60 to-slate-900/90 border border-slate-800 p-6 backdrop-blur-xl shadow-xl transition-all duration-300 hover:border-emerald-500/40 hover:shadow-emerald-500/10">
+          <div className="flex items-center justify-between mb-4">
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+              <Settings2 className="h-6 w-6" />
+            </div>
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              Generator Studio
+            </span>
+          </div>
+          <h3 className="text-xl font-bold text-slate-100 mb-2 group-hover:text-emerald-300 transition-colors">
+            Contract & Policy Builder
+          </h3>
+          <p className="text-sm text-slate-400 mb-6 leading-relaxed">
+            Create and generate standardized legal contract templates with dynamic placeholders, custom headers/footers, and export tools.
+          </p>
+          <div className="space-y-2.5 mb-6 text-xs text-slate-300">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Dynamic Employee Tokens ({`{{employee_name}}`})</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Live PDF-Style Document Generator</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>Custom Confidentiality Banners & Headers</span>
+            </div>
+          </div>
+          <Link href="/portal/legal/builder">
+            <Button className="w-full bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-slate-950 font-bold shadow-lg shadow-emerald-500/20 gap-2">
+              Launch Builder <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </div>
       </div>
-    </HasPermission>
+
+      {/* Featured Documents & Quick Audit Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
+        {/* Recent Legal Vault Files */}
+        <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-6 shadow-xl">
+          <div className="flex items-center justify-between mb-4">
+            <h4 className="text-lg font-bold text-slate-100 flex items-center gap-2">
+              <FolderLock className="h-5 w-5 text-amber-400" /> Recent Vault Additions
+            </h4>
+            <Link href="/portal/legal/vault" className="text-xs text-amber-400 hover:underline flex items-center gap-1">
+              View All <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="text-center py-8 text-slate-500 text-sm">Loading legal repository...</div>
+          ) : vaultDocs.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-sm">No vault documents recorded.</div>
+          ) : (
+            <div className="space-y-3">
+              {vaultDocs.slice(0, 4).map((doc) => (
+                <div
+                  key={doc.id || doc.title}
+                  className="flex items-center justify-between p-3 rounded-xl bg-slate-800/40 border border-slate-700/50 hover:bg-slate-800/80 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400">
+                      <FileText className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-200">{doc.title}</p>
+                      <p className="text-xs text-slate-400">
+                        {doc.category} • <span className="text-slate-500">{doc.version || 'v1.0'}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-1 rounded-full bg-slate-700/60 text-slate-300 font-medium">
+                    {doc.confidentiality || 'Confidential'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Security & Compliance Governance Banner */}
+        <div className="bg-gradient-to-br from-slate-900/90 via-indigo-950/40 to-slate-900/90 backdrop-blur-xl border border-indigo-500/20 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <ShieldCheck className="h-6 w-6 text-indigo-400" />
+              <h4 className="text-lg font-bold text-slate-100">Enterprise Legal Governance</h4>
+            </div>
+            <p className="text-sm text-slate-300 leading-relaxed mb-4">
+              All documents stored in the HRMS Legal Vault are protected by tenant-isolated encryption and role-based document access controls (`legal.contracts`, `legal.manage`).
+            </p>
+            <div className="grid grid-cols-2 gap-3 mb-6 text-xs text-slate-300">
+              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                <p className="text-slate-400 font-medium mb-0.5">Audit Integrity</p>
+                <p className="text-emerald-400 font-bold">SHA-256 Verified</p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                <p className="text-slate-400 font-medium mb-0.5">Compliance Standard</p>
+                <p className="text-indigo-400 font-bold">GDPR & SOC2 Type II</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center justify-between pt-4 border-t border-slate-800/80 text-xs text-slate-400">
+            <span className="flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5 text-emerald-400" /> End-to-End Vault Encryption Active
+            </span>
+            <Link href="/portal/legal/workflows" className="text-indigo-400 font-semibold hover:underline">
+              System Audit Logs &rarr;
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
 import { CompanyApiService, Employee, Department, Designation, Branch } from '@/services/CompanyApiService';
@@ -20,11 +21,16 @@ import {
   UserCheck,
   ExternalLink,
   Edit,
+  Trash2,
   X,
   Clock,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export default function EmployeesPage() {
+  const router = useRouter();
   const addToast = useNotificationStore((state) => state.addToast);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -40,6 +46,7 @@ export default function EmployeesPage() {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('User@123');
+  const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [designationId, setDesignationId] = useState('');
@@ -113,6 +120,23 @@ export default function EmployeesPage() {
       loadData();
     } catch (err: any) {
       addToast({ type: 'error', title: 'Action Failed', message: err.message });
+    }
+  };
+
+  const handleDeleteEmployee = async (id: string, name: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm(`Are you sure you want to delete and deactivate ${name}? This employee will be permanently removed and disabled from logging in.`)) {
+      try {
+        await CompanyApiService.deleteEmployee(id);
+        addToast({
+          type: 'success',
+          title: 'Employee Removed',
+          message: `${name} has been deleted and portal access deactivated.`,
+        });
+        loadData();
+      } catch (err: any) {
+        addToast({ type: 'error', title: 'Delete Failed', message: err.message || 'Could not delete employee.' });
+      }
     }
   };
 
@@ -274,12 +298,24 @@ export default function EmployeesPage() {
       key: 'actions',
       header: 'Actions',
       cell: (row) => (
-        <Link href={`/company/employees/${row.id}`}>
-          <Button variant="outline" size="sm" className="h-7 text-xs font-semibold gap-1.5 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950">
-            <Edit className="h-3 w-3" />
-            View Details
+        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <Link href={`/company/employees/${row.id}`}>
+            <Button variant="outline" size="sm" className="h-7 text-xs font-semibold gap-1.5 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950">
+              <Edit className="h-3 w-3" />
+              View Details
+            </Button>
+          </Link>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={(e) => handleDeleteEmployee(row.id, `${row.firstName} ${row.lastName}`, e)}
+            className="h-7 text-xs font-semibold gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/60 border-red-200 dark:border-red-900/60"
+            title="Delete Employee & Deactivate Account"
+          >
+            <Trash2 className="h-3 w-3" />
+            Delete
           </Button>
-        </Link>
+        </div>
       ),
     },
   ];
@@ -316,6 +352,7 @@ export default function EmployeesPage() {
           searchKey="firstName"
           searchPlaceholder="Search employees by name or ID..."
           pageSize={10}
+          onRowClick={(row) => router.push(`/company/employees/${row.id}`)}
           emptyStateTitle="No employees found"
           emptyStateDescription="Onboard your first employee to get started."
         />
@@ -392,8 +429,27 @@ export default function EmployeesPage() {
                   <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="sarah@acme.com" className="h-9 text-xs" />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-muted-foreground uppercase">Initial Login Password *</label>
-                  <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="User@123" className="h-9 text-xs font-mono" />
+                  <label className="font-bold text-muted-foreground uppercase flex items-center gap-1">
+                    <Lock className="h-3 w-3 text-indigo-500" />
+                    Initial Login Password *
+                  </label>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      placeholder="User@123"
+                      className="h-9 text-xs font-mono pr-8"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                    >
+                      {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 

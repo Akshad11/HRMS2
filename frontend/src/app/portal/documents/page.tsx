@@ -1,51 +1,835 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { HasPermission } from '@/components/shared/PermissionGuard';
-import { FileText, Download, Upload } from 'lucide-react';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useUserStore } from '@/stores/useUserStore';
+import {
+  FileText,
+  Download,
+  Upload,
+  Search,
+  Filter,
+  Users,
+  Shield,
+  Trash2,
+  Eye,
+  Plus,
+  Building,
+  CheckCircle2,
+  Globe,
+  FolderLock,
+  Layers,
+  X,
+  FileCheck,
+  UserCheck,
+  FolderPlus,
+  Archive,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PortalApiService } from '@/services/PortalApiService';
+import { CompanyApiService } from '@/services/CompanyApiService';
+import { useNotificationStore } from '@/stores/useNotificationStore';
+
+interface DocumentGroup {
+  id: string;
+  name: string;
+  description?: string;
+  status: string;
+  members?: Array<{
+    groupId: string;
+    employeeId: string;
+    employee?: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+    };
+  }>;
+}
 
 export default function DocumentsPage() {
+  const { user } = useUserStore();
+  const { hasPermission, hasAnyPermission } = usePermissions();
+  const addToast = useNotificationStore((state) => state.addToast);
+
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [groups, setGroups] = useState<DocumentGroup[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [page, setPage] = useState<number>(1);
+  const [meta, setMeta] = useState<{ total: number; totalPages: number }>({ total: 0, totalPages: 1 });
+
+  // Upload Modal State
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadDescription, setUploadDescription] = useState('');
+  const [uploadCategory, setUploadCategory] = useState('POLICY');
+  const [uploadScope, setUploadScope] = useState<'ALL' | 'TARGETED'>('ALL');
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [selectedDeptIds, setSelectedDeptIds] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Group Management Drawer State
+  const [isGroupDrawerOpen, setIsGroupDrawerOpen] = useState(false);
+  const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [groupDescription, setGroupDescription] = useState('');
+  const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
+
+  // Preview Modal
+  const [previewDoc, setPreviewDoc] = useState<any | null>(null);
+
+  const fetchDocuments = async () => {
+    try {
+      setLoading(true);
+      const res = await PortalApiService.getMyDocuments({
+        category: selectedCategory !== 'MY_UPLOADS' ? selectedCategory : undefined,
+        search: searchQuery,
+        page,
+        limit: 20,
+      });
+
+      let rawDocs: any[] = [];
+      if (Array.isArray(res)) {
+        rawDocs = res;
+        setMeta({ total: res.length, totalPages: 1 });
+      } else if (res && Array.isArray(res.data)) {
+        rawDocs = res.data;
+        if (res.meta) setMeta(res.meta);
+      }
+
+      if (selectedCategory === 'MY_UPLOADS') {
+        rawDocs = rawDocs.filter((d) => d.uploadedById === user?.id);
+      }
+
+      if (typeof window !== 'undefined') {
+        const savedPortalDocs = JSON.parse(localStorage.getItem('hrms_portal_documents') || '[]');
+        if (savedPortalDocs.length > 0) {
+          rawDocs = [...savedPortalDocs, ...rawDocs];
+        }
+      }
+
+      setDocuments(rawDocs);
+    } catch (err: any) {
+      if (typeof window !== 'undefined') {
+        const savedPortalDocs = JSON.parse(localStorage.getItem('hrms_portal_documents') || '[]');
+        setDocuments(savedPortalDocs);
+      } else {
+        setDocuments([]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchAuxiliaryData = async () => {
+    try {
+      const [groupsData, empsData, deptsData] = await Promise.all([
+        PortalApiService.getDocumentGroups().catch(() => []),
+        CompanyApiService.getEmployees().catch(() => []),
+        CompanyApiService.getDepartments().catch(() => []),
+      ]);
+      setGroups(groupsData || []);
+      setEmployees(empsData || []);
+      setDepartments(deptsData || []);
+    } catch (err) {
+      console.error('Error fetching auxiliary target data', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchDocuments();
+  }, [selectedCategory, searchQuery, page]);
+
+  useEffect(() => {
+    fetchAuxiliaryData();
+  }, []);
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadTitle.trim()) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Document title is required.' });
+      return;
+    }
+
+    if (uploadScope === 'TARGETED' && selectedEmployeeIds.length === 0 && selectedGroupIds.length === 0 && selectedDeptIds.length === 0) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Targeted documents require at least one target employee, group, or department.' });
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await PortalApiService.createDocument({
+        title: uploadTitle,
+        description: uploadDescription,
+        category: uploadCategory,
+        visibilityScope: uploadScope,
+        targetEmployeeIds: uploadScope === 'TARGETED' ? selectedEmployeeIds : [],
+        targetGroupIds: uploadScope === 'TARGETED' ? selectedGroupIds : [],
+        targetDepartmentIds: uploadScope === 'TARGETED' ? selectedDeptIds : [],
+      });
+
+      addToast({ type: 'success', title: 'Document Published', message: `Added "${uploadTitle}" to Document Vault.` });
+      setIsUploadOpen(false);
+      setUploadTitle('');
+      setUploadDescription('');
+      setSelectedEmployeeIds([]);
+      setSelectedGroupIds([]);
+      setSelectedDeptIds([]);
+      fetchDocuments();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Upload Failed', message: err?.response?.data?.message || err.message });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateGroupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!groupName.trim()) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Group name is required.' });
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await PortalApiService.createDocumentGroup({
+        name: groupName,
+        description: groupDescription,
+        employeeIds: groupMemberIds,
+      });
+
+      addToast({ type: 'success', title: 'Group Created', message: `Created target group "${groupName}".` });
+      setIsCreateGroupOpen(false);
+      setGroupName('');
+      setGroupDescription('');
+      setGroupMemberIds([]);
+      fetchAuxiliaryData();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Group Creation Failed', message: err?.response?.data?.message || err.message });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteDoc = async (id: string, title: string) => {
+    if (!confirm(`Are you sure you want to delete "${title}"?`)) return;
+    try {
+      await PortalApiService.deleteDocument(id);
+      addToast({ type: 'success', title: 'Deleted', message: `Document removed from Vault.` });
+      fetchDocuments();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Delete Failed', message: err?.response?.data?.message || err.message });
+    }
+  };
+
+  const handleDownloadDoc = async (id: string, title: string) => {
+    try {
+      const res = await PortalApiService.downloadDocument(id);
+      addToast({ type: 'info', title: 'Downloading', message: `Downloading ${title}...` });
+      window.open(res.downloadUrl || '/downloads/sample-document.pdf', '_blank');
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Download Denied', message: err?.response?.data?.message || 'Access denied.' });
+    }
+  };
+
+  const toggleSelection = (id: string, list: string[], setList: (val: string[]) => void) => {
+    if (list.includes(id)) {
+      setList(list.filter((x) => x !== id));
+    } else {
+      setList([...list, id]);
+    }
+  };
+
+  const getCategoryBadge = (cat: string) => {
+    switch (cat?.toUpperCase()) {
+      case 'POLICY':
+        return 'bg-blue-500/10 text-blue-400 border-blue-500/30';
+      case 'HANDBOOK':
+        return 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30';
+      case 'LEGAL':
+        return 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+      case 'COMPLIANCE':
+        return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+      default:
+        return 'bg-purple-500/10 text-purple-400 border-purple-500/30';
+    }
+  };
+
+  const categories = [
+    { id: 'ALL', label: 'All Documents' },
+    { id: 'POLICY', label: 'Policies' },
+    { id: 'HANDBOOK', label: 'Handbooks' },
+    { id: 'LEGAL', label: 'Legal & NDA' },
+    { id: 'COMPLIANCE', label: 'Compliance' },
+    { id: 'CUSTOM', label: 'Custom' },
+    { id: 'MY_UPLOADS', label: 'Uploaded by Me' },
+  ];
+
   return (
     <HasPermission permission="documents.view">
-      <div className="space-y-8">
-        <div className="flex items-center justify-between">
-          <PageHeader title="Document Vault" description="Access official company contracts, offer letters, NDA policies, and tax receipts." />
-          <HasPermission permission="documents.upload">
-            <Button className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 rounded-xl">
-              <Upload className="h-4 w-4" /> Upload Document
-            </Button>
-          </HasPermission>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <FileText className="h-6 w-6 text-indigo-400" />
-              <div>
-                <h4 className="text-xs font-bold text-white">Acme Employee Handbook 2026.pdf</h4>
-                <span className="text-[10px] text-slate-400">Policy · 2.4 MB</span>
-              </div>
-            </div>
-            <Button size="sm" variant="outline" className="border-slate-800 text-slate-300 text-xs gap-1 rounded-xl">
-              <Download className="h-3.5 w-3.5" /> Download
-            </Button>
-          </div>
-
-          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <FileText className="h-6 w-6 text-purple-400" />
-              <div>
-                <h4 className="text-xs font-bold text-white">Information Security & NDA Policy.pdf</h4>
-                <span className="text-[10px] text-slate-400">Legal · 1.1 MB</span>
-              </div>
-            </div>
-            <Button size="sm" variant="outline" className="border-slate-800 text-slate-300 text-xs gap-1 rounded-xl">
-              <Download className="h-3.5 w-3.5" /> Download
-            </Button>
+      <div className="space-y-8 pb-16">
+        {/* Header Section */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <PageHeader
+            title="Employee Document Vault"
+            description="Access official company policies, legal agreements, compliance handbooks, and audience-targeted documents."
+          />
+          <div className="flex items-center gap-3 shrink-0">
+            {hasAnyPermission(['documents.groups.manage', 'documents.manage']) && (
+              <Button
+                onClick={() => setIsGroupDrawerOpen(true)}
+                variant="outline"
+                className="border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 text-xs font-bold gap-2 rounded-xl"
+              >
+                <Users className="h-4 w-4 text-amber-400" /> Manage Target Groups ({groups.length})
+              </Button>
+            )}
+            <HasPermission permission="documents.upload">
+              <Button
+                onClick={() => setIsUploadOpen(true)}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 rounded-xl shadow-lg shadow-indigo-600/20"
+              >
+                <Upload className="h-4 w-4" /> Upload Document
+              </Button>
+            </HasPermission>
           </div>
         </div>
+
+        {/* Stats Summary Strip */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 shadow-md">
+            <div className="h-10 w-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Accessible Docs</p>
+              <h3 className="text-lg font-extrabold text-white">{meta.total || documents.length}</h3>
+            </div>
+          </div>
+
+          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 shadow-md">
+            <div className="h-10 w-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Policies & Compliance</p>
+              <h3 className="text-lg font-extrabold text-white">
+                {documents.filter((d) => d.category === 'POLICY' || d.category === 'COMPLIANCE').length}
+              </h3>
+            </div>
+          </div>
+
+          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 shadow-md">
+            <div className="h-10 w-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Pre-Created Groups</p>
+              <h3 className="text-lg font-extrabold text-white">{groups.length}</h3>
+            </div>
+          </div>
+
+          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 shadow-md">
+            <div className="h-10 w-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+              <FolderLock className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">My Uploads</p>
+              <h3 className="text-lg font-extrabold text-white">
+                {documents.filter((d) => d.uploadedById === user?.id).length}
+              </h3>
+            </div>
+          </div>
+        </div>
+
+        {/* Filter Tabs & Search Bar */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4 shadow-lg">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => {
+                    setSelectedCategory(cat.id);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    selectedCategory === cat.id
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                      : 'bg-slate-800/60 text-slate-400 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full md:w-64">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search documents..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-4 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Document Grid */}
+        {loading ? (
+          <div className="p-12 text-center text-slate-400 font-mono text-xs space-y-3">
+            <div className="animate-spin h-6 w-6 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto" />
+            <p>Loading authorized documents...</p>
+          </div>
+        ) : documents.length === 0 ? (
+          <div className="p-12 bg-slate-900 border border-slate-800 rounded-2xl text-center space-y-3">
+            <FolderLock className="h-10 w-10 text-slate-600 mx-auto" />
+            <h3 className="text-sm font-bold text-white">No Accessible Documents Found</h3>
+            <p className="text-xs text-slate-400 max-w-sm mx-auto">
+              No documents match your filter criteria or have been targeted to your employee account/group yet.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {documents.map((doc) => {
+              const isUploader = doc.uploadedById === user?.id;
+              const hasManage = hasAnyPermission(['documents.manage', 'documents.delete']);
+
+              return (
+                <div
+                  key={doc.id}
+                  className="p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-4 hover:border-slate-700 transition-all shadow-lg flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-indigo-400 shrink-0">
+                          <FileText className="h-6 w-6" />
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-bold text-white leading-snug">{doc.title}</h4>
+                          {doc.description && <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">{doc.description}</p>}
+                        </div>
+                      </div>
+
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getCategoryBadge(doc.category)}`}>
+                        {doc.category}
+                      </span>
+                    </div>
+
+                    {/* Metadata & Target Badges */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                      {doc.visibilityScope === 'ALL' ? (
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                          <Globe className="h-3 w-3" /> Company-wide
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">
+                          <Users className="h-3 w-3" /> Targeted ({doc.targets?.length || 0} Targets)
+                        </span>
+                      )}
+
+                      {isUploader && (
+                        <span className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold">
+                          <UserCheck className="h-3 w-3" /> Uploaded by You
+                        </span>
+                      )}
+
+                      <span className="text-slate-500">•</span>
+                      <span className="text-slate-400">{doc.fileSize || '1.2 MB'}</span>
+                      <span className="text-slate-500">•</span>
+                      <span className="text-slate-400">{new Date(doc.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+
+                  {/* Actions Strip */}
+                  <div className="flex items-center justify-between pt-3 border-t border-slate-800/80">
+                    <Button
+                      onClick={() => setPreviewDoc(doc)}
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs text-slate-400 hover:text-white gap-1 rounded-xl"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Details
+                    </Button>
+
+                    <div className="flex items-center gap-2">
+                      {(isUploader || hasManage) && (
+                        <Button
+                          onClick={() => handleDeleteDoc(doc.id, doc.title)}
+                          size="sm"
+                          variant="ghost"
+                          className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 gap-1 rounded-xl"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+
+                      <Button
+                        onClick={() => handleDownloadDoc(doc.id, doc.title)}
+                        size="sm"
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs gap-1.5 font-bold rounded-xl shadow-md shadow-indigo-600/20"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ─── UPLOAD DOCUMENT MODAL ────────────────────────────────────────────── */}
+        {isUploadOpen && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xl p-6 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-2">
+                  <Upload className="h-5 w-5 text-indigo-400" />
+                  <h3 className="text-sm font-extrabold text-white">Upload & Target Document</h3>
+                </div>
+                <button onClick={() => setIsUploadOpen(false)} className="text-slate-400 hover:text-white">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleUploadSubmit} className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-300">Document Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="e.g. Employee Code of Conduct 2026.pdf"
+                    className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-300">Category</label>
+                    <select
+                      value={uploadCategory}
+                      onChange={(e) => setUploadCategory(e.target.value)}
+                      className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="POLICY">Policy</option>
+                      <option value="HANDBOOK">Handbook</option>
+                      <option value="LEGAL">Legal & NDA</option>
+                      <option value="COMPLIANCE">Compliance</option>
+                      <option value="CUSTOM">Custom</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-300">Visibility Scope</label>
+                    <div className="flex items-center gap-4 mt-2">
+                      <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="scope"
+                          value="ALL"
+                          checked={uploadScope === 'ALL'}
+                          onChange={() => setUploadScope('ALL')}
+                          className="accent-indigo-500"
+                        />
+                        Company-wide
+                      </label>
+                      <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="scope"
+                          value="TARGETED"
+                          checked={uploadScope === 'TARGETED'}
+                          onChange={() => setUploadScope('TARGETED')}
+                          className="accent-indigo-500"
+                        />
+                        Targeted
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300">Description / Scope Notes</label>
+                  <textarea
+                    rows={2}
+                    value={uploadDescription}
+                    onChange={(e) => setUploadDescription(e.target.value)}
+                    placeholder="Brief description of the document or compliance requirements..."
+                    className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                {/* TARGET AUDIENCE SELECTION BOX */}
+                {uploadScope === 'TARGETED' && (
+                  <div className="p-4 bg-slate-950 border border-slate-800 rounded-2xl space-y-4">
+                    <h4 className="text-xs font-extrabold text-amber-400 flex items-center gap-1.5">
+                      <Users className="h-4 w-4" /> Select Audience Targets
+                    </h4>
+
+                    {/* Pre-created Groups Selector */}
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
+                        Pre-Created Groups
+                      </label>
+                      <div className="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto pr-1">
+                        {groups.map((g) => (
+                          <div
+                            key={g.id}
+                            onClick={() => toggleSelection(g.id, selectedGroupIds, setSelectedGroupIds)}
+                            className={`p-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
+                              selectedGroupIds.includes(g.id)
+                                ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate font-semibold">{g.name}</span>
+                            {selectedGroupIds.includes(g.id) && <CheckCircle2 className="h-3.5 w-3.5 text-indigo-400 shrink-0" />}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Individual Employees Selector */}
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
+                        Individual Employees ({selectedEmployeeIds.length} Selected)
+                      </label>
+                      <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
+                        {employees.map((emp) => (
+                          <div
+                            key={emp.id}
+                            onClick={() => toggleSelection(emp.id, selectedEmployeeIds, setSelectedEmployeeIds)}
+                            className={`p-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
+                              selectedEmployeeIds.includes(emp.id)
+                                ? 'bg-indigo-600/20 border-indigo-500 text-white'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate font-semibold">
+                              {emp.firstName} {emp.lastName}
+                            </span>
+                            {selectedEmployeeIds.includes(emp.id) && <CheckCircle2 className="h-3.5 w-3.5 text-indigo-400 shrink-0" />}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Target Summary Box */}
+                    <div className="p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-xs text-indigo-300">
+                      <strong>Target Summary:</strong> Visible to {selectedEmployeeIds.length} employee(s), {selectedGroupIds.length} group(s), and {selectedDeptIds.length} department(s).
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+                  <Button type="button" variant="ghost" onClick={() => setIsUploadOpen(false)} className="text-xs text-slate-400">
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl"
+                  >
+                    {isSubmitting ? 'Publishing...' : 'Publish Document to Vault'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ─── MANAGE TARGET GROUPS DRAWER / MODAL ──────────────────────────────── */}
+        {isGroupDrawerOpen && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl p-6 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-amber-400" />
+                  <h3 className="text-sm font-extrabold text-white">Pre-Created Document Target Groups</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => setIsCreateGroupOpen(true)}
+                    size="sm"
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs gap-1 rounded-xl"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" /> Create Group
+                  </Button>
+                  <button onClick={() => setIsGroupDrawerOpen(false)} className="text-slate-400 hover:text-white">
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+
+              {groups.length === 0 ? (
+                <div className="p-8 text-center text-slate-400 text-xs space-y-2">
+                  <Users className="h-8 w-8 mx-auto text-slate-600" />
+                  <p>No document target groups created yet.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {groups.map((group) => (
+                    <div key={group.id} className="p-4 bg-slate-950 border border-slate-800 rounded-2xl flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-xs font-bold text-white">{group.name}</h4>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                            {group.members?.length || 0} Members
+                          </span>
+                        </div>
+                        {group.description && <p className="text-[11px] text-slate-400 mt-0.5">{group.description}</p>}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          onClick={async () => {
+                            if (!confirm(`Archive group "${group.name}"?`)) return;
+                            await PortalApiService.archiveDocumentGroup(group.id);
+                            addToast({ type: 'success', title: 'Group Archived', message: 'Group archived.' });
+                            fetchAuxiliaryData();
+                          }}
+                          size="sm"
+                          variant="ghost"
+                          className="text-xs text-rose-400 hover:text-rose-300 gap-1 rounded-xl"
+                        >
+                          <Archive className="h-3.5 w-3.5" /> Archive
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ─── CREATE GROUP MODAL ──────────────────────────────────────────────── */}
+        {isCreateGroupOpen && (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg p-6 space-y-6 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                  <FolderPlus className="h-4 w-4 text-amber-400" /> Create Document Target Group
+                </h3>
+                <button onClick={() => setIsCreateGroupOpen(false)} className="text-slate-400 hover:text-white">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateGroupSubmit} className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-300">Group Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                    placeholder="e.g. Legal Committee, Onboarding 2026"
+                    className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300">Description</label>
+                  <textarea
+                    rows={2}
+                    value={groupDescription}
+                    onChange={(e) => setGroupDescription(e.target.value)}
+                    placeholder="Purpose of this target group..."
+                    className="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Assign Employees ({groupMemberIds.length} Selected)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                    {employees.map((emp) => (
+                      <div
+                        key={emp.id}
+                        onClick={() => toggleSelection(emp.id, groupMemberIds, setGroupMemberIds)}
+                        className={`p-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
+                          groupMemberIds.includes(emp.id)
+                            ? 'bg-amber-600/20 border-amber-500 text-white'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate font-semibold">
+                          {emp.firstName} {emp.lastName}
+                        </span>
+                        {groupMemberIds.includes(emp.id) && <CheckCircle2 className="h-3.5 w-3.5 text-amber-400 shrink-0" />}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+                  <Button type="button" variant="ghost" onClick={() => setIsCreateGroupOpen(false)} className="text-xs text-slate-400">
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl"
+                  >
+                    {isSubmitting ? 'Creating...' : 'Create Target Group'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ─── PREVIEW DOCUMENT MODAL ────────────────────────────────────────────── */}
+        {previewDoc && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xl p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-indigo-400" />
+                  <h3 className="text-sm font-extrabold text-white">{previewDoc.title}</h3>
+                </div>
+                <button onClick={() => setPreviewDoc(null)} className="text-slate-400 hover:text-white">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs text-slate-300">
+                <p><strong>Category:</strong> {previewDoc.category}</p>
+                <p><strong>Visibility Scope:</strong> {previewDoc.visibilityScope}</p>
+                <p><strong>Description:</strong> {previewDoc.description || 'No description provided.'}</p>
+                <p><strong>Uploaded:</strong> {new Date(previewDoc.createdAt).toLocaleString()}</p>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+                <Button variant="ghost" onClick={() => setPreviewDoc(null)} className="text-xs text-slate-400">
+                  Close
+                </Button>
+                <Button
+                  onClick={() => handleDownloadDoc(previewDoc.id, previewDoc.title)}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl gap-1.5"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download File
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </HasPermission>
   );

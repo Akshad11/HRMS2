@@ -289,6 +289,18 @@ export const GRANULAR_PERMISSION_GROUPS: ModulePermissionGroup[] = [
         description: 'Upload new policy PDFs, agreement templates, and compliance forms.',
       },
       {
+        key: 'documents.manage',
+        name: 'Manage Documents',
+        badge: 'EDIT',
+        description: 'Manage document metadata, target audiences, categories, and lifecycle status.',
+      },
+      {
+        key: 'documents.groups.manage',
+        name: 'Manage Document Groups',
+        badge: 'EDIT',
+        description: 'Create, update, and manage pre-created document target groups.',
+      },
+      {
         key: 'documents.delete',
         name: 'Delete Documents',
         badge: 'DELETE',
@@ -470,6 +482,38 @@ export const GRANULAR_PERMISSION_GROUPS: ModulePermissionGroup[] = [
       },
     ],
   },
+  {
+    moduleKey: 'email',
+    moduleName: 'Email Automation & HTML Builder',
+    category: 'Communication & Automation',
+    description: 'HTML email template customizer, workflow email automation triggers, and Tenant Admin bulk email dispatching.',
+    actions: [
+      {
+        key: 'email.templates',
+        name: 'Build & Edit HTML Email Templates',
+        badge: 'CONFIG',
+        description: 'Create, modify, and customize HTML email templates with dynamic tokens.',
+      },
+      {
+        key: 'email.workflows',
+        name: 'Manage Workflow Email Automation Rules',
+        badge: 'CONFIG',
+        description: 'Configure automated email trigger rules mapped to workflow events.',
+      },
+      {
+        key: 'email.broadcast',
+        name: 'Dispatch Bulk Tenant Broadcasts',
+        badge: 'EXECUTE',
+        description: 'Send bulk email broadcasts and policy notices to all or selected employees.',
+      },
+      {
+        key: 'email.manage',
+        name: 'Full Email Automation Administration',
+        badge: 'CONFIG',
+        description: 'Full admin rights to email templates, automation rules, broadcast dispatchers, and logs.',
+      },
+    ],
+  },
 ];
 
 // Flat array of all action keys
@@ -539,11 +583,17 @@ export const DEFAULT_DEPARTMENT_PRESETS: Record<string, string[]> = {
     'recruitment.manage',
     'documents.view',
     'documents.upload',
+    'documents.manage',
+    'documents.groups.manage',
     'documents.delete',
     'helpdesk.manage',
     'performance.view',
     'training.view',
     'organization.view',
+    // Email Automation
+    'email.templates',
+    'email.workflows',
+    'email.broadcast',
   ],
 
   // 3. Legal & Compliance
@@ -562,9 +612,14 @@ export const DEFAULT_DEPARTMENT_PRESETS: Record<string, string[]> = {
     'legal.manage',
     'documents.view',
     'documents.upload',
+    'documents.manage',
+    'documents.groups.manage',
     'documents.delete',
     'employees.view_all',
     'organization.view',
+    // Email Automation
+    'email.templates',
+    'email.workflows',
   ],
 
   // 4. IT Support & Assets
@@ -589,6 +644,20 @@ export const DEFAULT_DEPARTMENT_PRESETS: Record<string, string[]> = {
     'documents.view',
     'settings.view',
     'employees.view_all',
+    'email.broadcast',
+  ],
+
+  // 5. Dedicated Email Presets
+  EmailAutomationAdmin: [
+    'scope.all',
+    'email.templates',
+    'email.workflows',
+    'email.broadcast',
+    'email.manage',
+  ],
+  EmailTemplateDesigner: [
+    'scope.all',
+    'email.templates',
   ],
 
   TeamManager: [
@@ -706,11 +775,9 @@ export function checkPermission(userPermissions: string[], permission: string): 
       cleanUserPerms.has('hr.read') ||
       cleanUserPerms.has('hr') ||
       cleanUserPerms.has('leave.view_all') ||
-      cleanUserPerms.has('leave.approve') ||
       cleanUserPerms.has('leave.assign') ||
       cleanUserPerms.has('leave.configure') ||
       cleanUserPerms.has('attendance.view_all') ||
-      cleanUserPerms.has('attendance.approve') ||
       cleanUserPerms.has('attendance.configure') ||
       cleanUserPerms.has('payroll.view_all') ||
       cleanUserPerms.has('payroll.process') ||

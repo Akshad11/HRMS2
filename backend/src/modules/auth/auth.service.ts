@@ -69,28 +69,34 @@ export class AuthService {
       }
     }
 
-    if (user && user.passwordHash) {
-      let isMatch = await this.encryptionService.verifyPassword(pass, user.passwordHash);
-
-      // Fallback: If user enters User@123 or Admin@123 and hash mismatch, update hash to support default demo credentials
-      if (!isMatch && (pass === 'User@123' || pass === 'Admin@123')) {
-        const newHash = await this.encryptionService.hashPassword(pass);
-        await this.db.user.update({
-          where: { id: user.id },
-          data: { passwordHash: newHash },
-        });
-        isMatch = true;
+    if (user) {
+      if (user.isActive === false) {
+        throw new UnauthorizedException('Account has been deactivated. Access denied.');
       }
 
-      if (isMatch) {
-        const userRoles = await this.db.userRole.findMany({
-          where: { userId: user.id },
-          include: { role: true },
-        });
-        const roles = userRoles.map((ur) => ur.role.code);
+      if (user.passwordHash) {
+        let isMatch = await this.encryptionService.verifyPassword(pass, user.passwordHash);
 
-        const { passwordHash, ...result } = user;
-        return { ...result, roles };
+        // Fallback: If user enters User@123 or Admin@123 and hash mismatch, update hash to support default demo credentials
+        if (!isMatch && (pass === 'User@123' || pass === 'Admin@123')) {
+          const newHash = await this.encryptionService.hashPassword(pass);
+          await this.db.user.update({
+            where: { id: user.id },
+            data: { passwordHash: newHash },
+          });
+          isMatch = true;
+        }
+
+        if (isMatch) {
+          const userRoles = await this.db.userRole.findMany({
+            where: { userId: user.id },
+            include: { role: true },
+          });
+          const roles = userRoles.map((ur) => ur.role.code);
+
+          const { passwordHash, ...result } = user;
+          return { ...result, roles };
+        }
       }
     }
     return null;

@@ -42,6 +42,9 @@ import {
   Clock,
   ArrowRight,
   ListTodo,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 const DEFAULT_TENANTS: Tenant[] = [
@@ -114,6 +117,8 @@ function OnboardingContent() {
   const [newLastName, setNewLastName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [newDepartmentId, setNewDepartmentId] = useState('');
   const [newDesignationId, setNewDesignationId] = useState('');
   const [newCategory, setNewCategory] = useState<WorkflowCategory>('ONBOARDING');
@@ -181,6 +186,8 @@ function OnboardingContent() {
     setNewLastName('');
     setNewEmail('');
     setNewPhone('');
+    setNewPassword('');
+    setShowPassword(false);
     setNewDepartmentId('');
     setNewDesignationId('');
     setSelectedEmployeeId('');
@@ -206,6 +213,7 @@ function OnboardingContent() {
       setNewLastName('');
       setNewEmail('');
       setNewPhone('');
+      setNewPassword('');
       setNewDepartmentId('');
       setNewDesignationId('');
       return;
@@ -244,6 +252,7 @@ function OnboardingContent() {
       lastName: newLastName.trim(),
       email: newEmail.trim(),
       phone: newPhone.trim() || '+1 (555) 000-2233',
+      password: newPassword.trim() || undefined,
       departmentId: newDepartmentId || undefined,
       departmentName: selectedDept?.name || 'Software Engineering',
       designationId: newDesignationId || undefined,
@@ -480,6 +489,7 @@ function OnboardingContent() {
       lastName: cand.lastName,
       email: cand.email,
       phone: cand.phone,
+      password: cand.password,
       departmentId: cand.departmentId,
       designationId: cand.designationId,
       status: 'Active',
@@ -910,6 +920,34 @@ function OnboardingContent() {
                     />
                   </div>
                 </div>
+
+                {newCategory !== 'OFFBOARDING' && (
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5 text-indigo-400" />
+                        Account Login Password
+                      </span>
+                      <span className="text-[10px] text-indigo-400 font-normal">Initial portal password for new hire</span>
+                    </label>
+                    <div className="relative">
+                      <Input
+                        type={showPassword ? 'text' : 'password'}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Enter initial portal password (e.g. Pass@123)"
+                        className="bg-slate-950 border-slate-800 text-white text-xs pr-9"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                      >
+                        {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {newCategory !== 'OFFBOARDING' && (
                   <div className="grid grid-cols-2 gap-4">

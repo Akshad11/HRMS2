@@ -33,7 +33,7 @@ import {
   Layers,
   Check,
   AlertCircle,
-  Plus,
+  Trash2,
   Sparkles,
 } from 'lucide-react';
 
@@ -375,6 +375,23 @@ export default function EmployeeDetailsPage() {
     }
   };
 
+  const handleDeleteEmployee = async () => {
+    if (!employee) return;
+    if (confirm(`Are you sure you want to delete and deactivate ${employee.firstName} ${employee.lastName}? This employee account will be permanently removed and login access deactivated.`)) {
+      try {
+        await CompanyApiService.deleteEmployee(employee.id);
+        addToast({
+          type: 'success',
+          title: 'Employee Removed',
+          message: `${employee.firstName} ${employee.lastName} has been deleted and portal access deactivated.`,
+        });
+        router.push('/company/employees');
+      } catch (err: any) {
+        addToast({ type: 'error', title: 'Delete Failed', message: err.message || 'Could not delete employee.' });
+      }
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="p-12 text-center text-muted-foreground space-y-3">
@@ -420,6 +437,14 @@ export default function EmployeeDetailsPage() {
 
           <Button onClick={handleOpenEditModal} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2 shadow-md">
             <Edit3 className="h-4 w-4" /> Edit Employee Details
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={handleDeleteEmployee}
+            className="font-bold gap-2 text-xs border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+          >
+            <Trash2 className="h-4 w-4" /> Delete Employee
           </Button>
         </div>
       </div>

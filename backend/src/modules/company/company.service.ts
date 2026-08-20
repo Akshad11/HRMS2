@@ -1,13 +1,51 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import * as bcrypt from 'bcrypt';
+import * as nodemailer from 'nodemailer';
+import { isUuid } from '../../shared/utils/uuid.util';
 
 @Injectable()
 export class CompanyService {
   constructor(private readonly prisma: DatabaseService) { }
 
+  private async getValidTenantId(tenantIdInput?: string): Promise<string | null> {
+    if (tenantIdInput && tenantIdInput.trim()) {
+      const cleanInput = tenantIdInput.trim();
+      if (isUuid(cleanInput)) {
+        return cleanInput;
+      }
+      const tenantBySlug = await this.prisma.tenant.findFirst({
+        where: {
+          OR: [{ slug: cleanInput }, { id: cleanInput }],
+        },
+      });
+      if (tenantBySlug && isUuid(tenantBySlug.id)) {
+        return tenantBySlug.id;
+      }
+    }
+
+    const firstTenant = await this.prisma.tenant.findFirst();
+    if (firstTenant && isUuid(firstTenant.id)) {
+      return firstTenant.id;
+    }
+    return null;
+  }
+
   // ─── 1. Dashboard & Stats ──────────────────────────────────────────────────
-  async getDashboardStats(tenantId: string) {
+  async getDashboardStats(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) {
+      return {
+        totalEmployees: 0,
+        presentToday: 0,
+        lateToday: 0,
+        onLeaveToday: 0,
+        openJobs: 0,
+        pendingApprovals: 0,
+        attendanceRate: 100,
+      };
+    }
+
     const totalEmployees = await this.prisma.employee.count({ where: { tenantId, status: 'Active' } });
     const todayStr = new Date().toISOString().split('T')[0];
     const presentToday = await this.prisma.attendance.count({
@@ -39,7 +77,10 @@ export class CompanyService {
   }
 
   // ─── 2. Employees ─────────────────────────────────────────────────────────
-  async getEmployees(tenantId: string) {
+  async getEmployees(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+
     const todayStr = new Date().toISOString().split('T')[0];
     const query: any = {
       where: { tenantId },
@@ -83,7 +124,12 @@ export class CompanyService {
     });
   }
 
-  async createEmployee(tenantId: string, dto: any) {
+  async createEmployee(tenantIdInput: string, dto: any) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) {
+      throw new BadRequestException('Valid tenant context is required.');
+    }
+
     // 1. Create or find User account for login credentials
     let userId = dto.userId;
     if (!userId && dto.email) {
@@ -110,17 +156,17 @@ export class CompanyService {
 
     const data: any = {
       tenantId,
-      userId: userId || null,
+      userId: isUuid(userId) ? userId : null,
       employeeId: finalEmployeeId,
       firstName: dto.firstName,
       lastName: dto.lastName,
       email: dto.email,
       phone: dto.phone,
       joiningDate: dto.joiningDate ? new Date(dto.joiningDate) : new Date(),
-      departmentId: dto.departmentId || null,
-      designationId: dto.designationId || null,
-      branchId: dto.branchId || null,
-      managerId: dto.managerId || null,
+      departmentId: isUuid(dto.departmentId) ? dto.departmentId : null,
+      designationId: isUuid(dto.designationId) ? dto.designationId : null,
+      branchId: isUuid(dto.branchId) ? dto.branchId : null,
+      managerId: isUuid(dto.managerId) ? dto.managerId : null,
       salary: (dto.salary !== undefined && dto.salary !== null && !isNaN(parseFloat(dto.salary))) ? parseFloat(dto.salary) : 0,
       status: dto.status || 'Active',
     };
@@ -158,13 +204,20 @@ export class CompanyService {
     return result;
   }
 
-  async resetEmployeePassword(tenantId: string, employeeId: string, newPassword: string) {
+  async resetEmployeePassword(tenantIdInput: string, employeeId: string, newPassword: string) {
     if (!newPassword || newPassword.trim().length < 6) {
       throw new BadRequestException('New password must be at least 6 characters.');
     }
+    if (!isUuid(employeeId)) {
+      throw new NotFoundException('Invalid employee ID format.');
+    }
+
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    const whereClause: any = { id: employeeId };
+    if (tenantId) whereClause.tenantId = tenantId;
 
     const employee = await (this.prisma.employee as any).findFirst({
-      where: { id: employeeId, tenantId },
+      where: whereClause,
     });
 
     if (!employee) {
@@ -208,9 +261,18 @@ export class CompanyService {
     return { message: 'Password updated successfully' };
   }
 
-  async getEmployeeById(tenantId: string, id: string) {
+  async getEmployeeById(tenantIdInput: string, id: string) {
+    if (!isUuid(id)) {
+      return null;
+    }
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    const whereClause: any = { id };
+    if (tenantId) {
+      whereClause.tenantId = tenantId;
+    }
+
     const query: any = {
-      where: { id, tenantId },
+      where: whereClause,
       include: {
         department: true,
         designation: true,
@@ -252,10 +314,10 @@ export class CompanyService {
       ...(dto.lastName && { lastName: dto.lastName }),
       ...(dto.email && { email: dto.email }),
       ...(dto.phone !== undefined && { phone: dto.phone }),
-      ...(dto.departmentId !== undefined && { departmentId: dto.departmentId || null }),
-      ...(dto.designationId !== undefined && { designationId: dto.designationId || null }),
-      ...(dto.branchId !== undefined && { branchId: dto.branchId || null }),
-      ...(dto.managerId !== undefined && { managerId: dto.managerId || null }),
+      ...(dto.departmentId !== undefined && { departmentId: isUuid(dto.departmentId) ? dto.departmentId : null }),
+      ...(dto.designationId !== undefined && { designationId: isUuid(dto.designationId) ? dto.designationId : null }),
+      ...(dto.branchId !== undefined && { branchId: isUuid(dto.branchId) ? dto.branchId : null }),
+      ...(dto.managerId !== undefined && { managerId: isUuid(dto.managerId) ? dto.managerId : null }),
       ...(dto.salary !== undefined && { salary: (dto.salary === null || isNaN(parseFloat(dto.salary))) ? 0 : parseFloat(dto.salary) }),
       ...(dto.status && { status: dto.status }),
     };
@@ -311,9 +373,29 @@ export class CompanyService {
     return updatedEmployee;
   }
 
-  async deleteEmployee(tenantId: string, id: string) {
+  async deleteEmployee(tenantIdInput: string, id: string) {
+    if (!isUuid(id)) return null;
+
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    const whereClause: any = { id };
+    if (tenantId) whereClause.tenantId = tenantId;
+
+    const emp = await this.prisma.employee.findFirst({
+      where: whereClause,
+    });
+
+    if (!emp) return null;
+
+    if (emp.userId) {
+      // Deactivate associated user login account so they cannot sign in
+      await this.prisma.user.update({
+        where: { id: emp.userId },
+        data: { isActive: false },
+      }).catch(() => {});
+    }
+
     return this.prisma.employee.delete({
-      where: { id },
+      where: { id: emp.id },
     });
   }
 
@@ -374,7 +456,9 @@ export class CompanyService {
   }
 
   // ─── 3. Organization ──────────────────────────────────────────────────────
-  async getDepartments(tenantId: string) {
+  async getDepartments(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.department.findMany({
       where: { tenantId },
       include: { _count: { select: { employees: true } } },
@@ -419,7 +503,9 @@ export class CompanyService {
     });
   }
 
-  async getDesignations(tenantId: string) {
+  async getDesignations(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.designation.findMany({
       where: { tenantId },
       include: { _count: { select: { employees: true } } },
@@ -450,7 +536,9 @@ export class CompanyService {
     });
   }
 
-  async getBranches(tenantId: string) {
+  async getBranches(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.branch.findMany({
       where: { tenantId },
       include: { _count: { select: { employees: true } } },
@@ -489,7 +577,9 @@ export class CompanyService {
   }
 
   // ─── 4. Attendance ────────────────────────────────────────────────────────
-  async getAttendances(tenantId: string) {
+  async getAttendances(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.attendance.findMany({
       where: { tenantId },
       include: { employee: true },
@@ -513,7 +603,9 @@ export class CompanyService {
   }
 
   // ─── 5. Leave & Holidays ──────────────────────────────────────────────────
-  async getLeaveRequests(tenantId: string) {
+  async getLeaveRequests(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.leaveRequest.findMany({
       where: { tenantId },
       include: { employee: { include: { manager: true } } },
@@ -543,7 +635,9 @@ export class CompanyService {
     });
   }
 
-  async getLeaveAllocations(tenantId: string, employeeId?: string) {
+  async getLeaveAllocations(tenantIdInput: string, employeeId?: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     const whereClause: any = { tenantId };
     if (employeeId) whereClause.employeeId = employeeId;
     return (this.prisma as any).leaveAllocation.findMany({
@@ -619,7 +713,9 @@ export class CompanyService {
     });
   }
 
-  async getHolidays(tenantId: string) {
+  async getHolidays(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.holiday.findMany({
       where: { tenantId },
       orderBy: { date: 'asc' },
@@ -637,7 +733,9 @@ export class CompanyService {
   }
 
   // ─── 6. Shifts ─────────────────────────────────────────────────────────────
-  async getShifts(tenantId: string) {
+  async getShifts(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return (this.prisma.shift as any).findMany({
       where: { tenantId },
       include: {
@@ -689,20 +787,33 @@ export class CompanyService {
 
   // ─── 7. Payroll Engine ───────────────────────────────────────────────────
   async getPayrollConfig(tenantId: string) {
-    let config = await this.prisma.payrollConfig.findUnique({ where: { tenantId } });
-    if (!config) {
-      config = await this.prisma.payrollConfig.create({
-        data: { tenantId, basicPercentage: 50, hraPercentage: 30, pfEnabled: true, esiEnabled: true },
-      });
+    const validTenantId = await this.getValidTenantId(tenantId);
+    if (!validTenantId) {
+      return {
+        basicPercentage: 50,
+        hraPercentage: 30,
+        pfEnabled: true,
+        esiEnabled: true,
+        taxSlabType: 'New Regime',
+        payCycleDay: 30,
+      };
     }
-    return config;
+    return this.prisma.payrollConfig.upsert({
+      where: { tenantId: validTenantId },
+      update: {},
+      create: { tenantId: validTenantId, basicPercentage: 50, hraPercentage: 30, pfEnabled: true, esiEnabled: true },
+    });
   }
 
   async updatePayrollConfig(tenantId: string, dto: any) {
+    const validTenantId = await this.getValidTenantId(tenantId);
+    if (!validTenantId) {
+      throw new BadRequestException('Valid Tenant ID is required');
+    }
     return this.prisma.payrollConfig.upsert({
-      where: { tenantId },
+      where: { tenantId: validTenantId },
       update: dto,
-      create: { tenantId, ...dto },
+      create: { tenantId: validTenantId, ...dto },
     });
   }
 
@@ -761,7 +872,9 @@ export class CompanyService {
   }
 
   // ─── 8. Assets ────────────────────────────────────────────────────────────
-  async getAssets(tenantId: string) {
+  async getAssets(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.asset.findMany({
       where: { tenantId },
       include: { assignedTo: true },
@@ -800,7 +913,9 @@ export class CompanyService {
   }
 
   // ─── 9. Documents ─────────────────────────────────────────────────────────
-  async getDocuments(tenantId: string) {
+  async getDocuments(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.document.findMany({
       where: { tenantId },
       include: { employee: true },
@@ -826,7 +941,9 @@ export class CompanyService {
   }
 
   // ─── 10. Recruitment ──────────────────────────────────────────────────────
-  async getJobOpenings(tenantId: string) {
+  async getJobOpenings(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.jobOpening.findMany({
       where: { tenantId },
       include: { department: true },
@@ -847,7 +964,9 @@ export class CompanyService {
   }
 
   // ─── 11. Performance ─────────────────────────────────────────────────────
-  async getPerformanceReviews(tenantId: string) {
+  async getPerformanceReviews(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.performanceReview.findMany({
       where: { tenantId },
       include: { employee: true },
@@ -869,7 +988,9 @@ export class CompanyService {
   }
 
   // ─── 12. Helpdesk ─────────────────────────────────────────────────────────
-  async getHelpdeskTickets(tenantId: string) {
+  async getHelpdeskTickets(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.helpdeskTicket.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
@@ -900,7 +1021,9 @@ export class CompanyService {
   }
 
   // ─── 13. Announcements ────────────────────────────────────────────────────
-  async getAnnouncements(tenantId: string) {
+  async getAnnouncements(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.announcement.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
@@ -919,7 +1042,9 @@ export class CompanyService {
   }
 
   // ─── 14. Audit Logs ───────────────────────────────────────────────────────
-  async getAuditLogs(tenantId: string) {
+  async getAuditLogs(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     return this.prisma.auditLog.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
@@ -929,26 +1054,44 @@ export class CompanyService {
 
   // ─── 15. Branding & Settings ──────────────────────────────────────────────
   async getTenantBranding(tenantId: string) {
-    let branding = await this.prisma.tenantBranding.findUnique({ where: { tenantId } });
+    const validTenantId = await this.getValidTenantId(tenantId);
+    if (!validTenantId) {
+      return {
+        companyName: 'Company Portal',
+        primaryColor: '#4f46e5',
+        secondaryColor: '#06b6d4',
+        currencySymbol: '$',
+        currencyCode: 'USD',
+      };
+    }
+    let branding = await this.prisma.tenantBranding.findUnique({ where: { tenantId: validTenantId } });
     if (!branding) {
-      const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
-      branding = await this.prisma.tenantBranding.create({
-        data: { tenantId, companyName: tenant?.name || 'Company Portal' },
+      const tenant = await this.prisma.tenant.findUnique({ where: { id: validTenantId } });
+      branding = await this.prisma.tenantBranding.upsert({
+        where: { tenantId: validTenantId },
+        update: {},
+        create: { tenantId: validTenantId, companyName: tenant?.name || 'Company Portal' },
       });
     }
     return branding;
   }
 
   async updateTenantBranding(tenantId: string, dto: any) {
+    const validTenantId = await this.getValidTenantId(tenantId);
+    if (!validTenantId) {
+      throw new BadRequestException('Valid Tenant ID is required');
+    }
     return this.prisma.tenantBranding.upsert({
-      where: { tenantId },
+      where: { tenantId: validTenantId },
       update: dto,
-      create: { tenantId, companyName: dto.companyName || 'Company Portal', ...dto },
+      create: { tenantId: validTenantId, companyName: dto.companyName || 'Company Portal', ...dto },
     });
   }
 
   // ─── Attendance Management ────────────────────────────────────────────────
-  async getAdminAttendances(tenantId: string, date?: string) {
+  async getAdminAttendances(tenantIdInput: string, date?: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
     const targetDate = date || new Date().toISOString().split('T')[0];
     return (this.prisma.attendance as any).findMany({
       where: { tenantId, date: targetDate },
@@ -969,8 +1112,21 @@ export class CompanyService {
     });
   }
 
-  async getAttendanceStats(tenantId: string, date?: string) {
+  async getAttendanceStats(tenantIdInput: string, date?: string) {
     const targetDate = date || new Date().toISOString().split('T')[0];
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) {
+      return {
+        date: targetDate,
+        totalEmployees: 0,
+        presentToday: 0,
+        lateToday: 0,
+        onBreakToday: 0,
+        absentToday: 0,
+        regularizedCount: 0,
+        punctualityRate: 0,
+      };
+    }
     const totalEmployees = await this.prisma.employee.count({ where: { tenantId } });
 
     const records = await (this.prisma.attendance as any).findMany({
@@ -1060,4 +1216,458 @@ export class CompanyService {
       },
     });
   }
+
+  // ─── 16. SMTP Credentials & Email Settings ─────────────────────────────────
+  async getSmtpConfig(tenantId: string) {
+    const validTenantId = await this.getValidTenantId(tenantId);
+    if (!validTenantId) {
+      return {
+        host: 'smtp.gmail.com',
+        port: 587,
+        username: '',
+        password: '',
+        encryption: 'TLS',
+        fromEmail: 'no-reply@company.com',
+        fromName: 'HR System',
+        isVerified: false,
+      };
+    }
+    let config = await (this.prisma as any).smtpConfig.findUnique({ where: { tenantId: validTenantId } });
+    if (!config) {
+      const branding = await this.getTenantBranding(validTenantId);
+      config = await (this.prisma as any).smtpConfig.upsert({
+        where: { tenantId: validTenantId },
+        update: {},
+        create: {
+          tenantId: validTenantId,
+          host: 'smtp.gmail.com',
+          port: 587,
+          username: '',
+          password: '',
+          encryption: 'TLS',
+          fromEmail: 'no-reply@company.com',
+          fromName: `${branding?.companyName || 'Acme'} HR System`,
+          isVerified: false,
+        },
+      });
+    }
+    return config;
+  }
+
+  async updateSmtpConfig(tenantId: string, dto: any) {
+    const validTenantId = await this.getValidTenantId(tenantId);
+    if (!validTenantId) {
+      throw new BadRequestException('Valid Tenant ID is required');
+    }
+    return (this.prisma as any).smtpConfig.upsert({
+      where: { tenantId: validTenantId },
+      update: {
+        host: dto.host,
+        port: Number(dto.port) || 587,
+        username: dto.username,
+        password: dto.password,
+        encryption: dto.encryption || 'TLS',
+        fromEmail: dto.fromEmail,
+        fromName: dto.fromName,
+        isVerified: dto.isVerified ?? false,
+      },
+      create: {
+        tenantId: validTenantId,
+        host: dto.host || 'smtp.gmail.com',
+        port: Number(dto.port) || 587,
+        username: dto.username || '',
+        password: dto.password || '',
+        encryption: dto.encryption || 'TLS',
+        fromEmail: dto.fromEmail || 'no-reply@company.com',
+        fromName: dto.fromName || 'Acme HR System',
+        isVerified: false,
+      },
+    });
+  }
+
+  async testSmtpConnection(tenantId: string, dto: { testEmail: string; host?: string; port?: number; username?: string; password?: string; encryption?: string; fromEmail?: string; fromName?: string }) {
+    const config = await this.getSmtpConfig(tenantId);
+    const host = dto.host || config.host;
+    const port = Number(dto.port) || config.port;
+    const username = dto.username !== undefined ? dto.username : config.username;
+    const password = dto.password !== undefined ? dto.password : config.password;
+    const encryption = dto.encryption || config.encryption;
+    const fromEmail = dto.fromEmail || config.fromEmail;
+    const fromName = dto.fromName || config.fromName;
+
+    const secure = encryption === 'SSL' || port === 465;
+
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      auth: username ? { user: username, pass: password } : undefined,
+      tls: {
+        rejectUnauthorized: false,
+      },
+    });
+
+    try {
+      await transporter.verify();
+
+      const info = await transporter.sendMail({
+        from: `"${fromName}" <${fromEmail}>`,
+        to: dto.testEmail,
+        subject: 'HRMS2 - SMTP Connection Test Success',
+        text: `Hello,\n\nThis is an automated test email sent from your HRMS2 Corporate Portal to verify SMTP credentials.\n\nSMTP Host: ${host}:${port}\nEncryption: ${encryption}\nSender: ${fromEmail}\nTimestamp: ${new Date().toISOString()}\n\nBest regards,\nHRMS2 Admin Team`,
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; max-width: 600px; background-color: #ffffff;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+              <h2 style="color: #4f46e5; margin: 0; font-size: 20px;">SMTP Connection Verified!</h2>
+            </div>
+            <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">Your corporate SMTP mail server configuration is active and communicating properly.</p>
+            <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
+              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>SMTP Host:</strong> ${host}:${port}</p>
+              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Encryption:</strong> ${encryption}</p>
+              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Sender Address:</strong> ${fromEmail}</p>
+              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Test Recipient:</strong> ${dto.testEmail}</p>
+              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Timestamp:</strong> ${new Date().toLocaleString()}</p>
+            </div>
+            <p style="color: #64748b; font-size: 12px; margin-top: 20px;">Sent automatically via HRMS2 Admin Settings Command.</p>
+          </div>
+        `,
+      });
+
+      await (this.prisma as any).smtpConfig.update({
+        where: { tenantId },
+        data: { isVerified: true },
+      });
+
+      return {
+        success: true,
+        message: `Test email successfully sent to ${dto.testEmail}`,
+        messageId: info.messageId,
+      };
+    } catch (error: any) {
+      await (this.prisma as any).smtpConfig.update({
+        where: { tenantId },
+        data: { isVerified: false },
+      }).catch(() => {});
+
+      throw new BadRequestException(`SMTP Connection Failed: ${error.message}`);
+    }
+  }
+
+  // ─── 17. HR Operations Email Templates ─────────────────────────────────────
+  async seedDefaultEmailTemplates(tenantId: string) {
+    const defaults = [
+      {
+        name: 'Onboarding Welcome Email',
+        code: 'ONBOARDING_WELCOME',
+        category: 'ONBOARDING',
+        subject: 'Welcome to {{company_name}}, {{employee_name}}!',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #4f46e5; margin-top: 0;">Welcome to {{company_name}}!</h2>
+  <p>Dear <strong>{{employee_name}}</strong>,</p>
+  <p>We are delighted to welcome you to our team as <strong>{{designation}}</strong> in the <strong>{{department}}</strong> department!</p>
+  <div style="background-color: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0;">
+    <p style="margin: 4px 0;"><strong>Employee ID:</strong> {{employee_id}}</p>
+    <p style="margin: 4px 0;"><strong>Department:</strong> {{department}}</p>
+    <p style="margin: 4px 0;"><strong>Designation:</strong> {{designation}}</p>
+  </div>
+  <p>Please log in to your employee portal to complete your profile setup and review your onboarding checklist:</p>
+  <p style="text-align: center; margin: 30px 0;">
+    <a href="{{login_url}}" style="background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; display: inline-block;">Access Employee Portal</a>
+  </p>
+  <p>If you have any questions, feel free to reach out to your manager or HR Operations.</p>
+  <br/>
+  <p>Warm regards,<br/><strong>HR Operations Team</strong><br/>{{company_name}}</p>
+</div>`,
+        placeholders: ['employee_name', 'company_name', 'designation', 'department', 'employee_id', 'login_url'],
+        isSystem: true,
+        isActive: true,
+      },
+      {
+        name: 'Leave Request Approved',
+        code: 'LEAVE_APPROVED',
+        category: 'LEAVE',
+        subject: 'Leave Request Approved - {{leave_type}}',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #10b981; margin-top: 0;">Leave Request Approved</h2>
+  <p>Hello <strong>{{employee_name}}</strong>,</p>
+  <p>Your request for <strong>{{leave_type}}</strong> has been <strong>APPROVED</strong> by {{manager_name}}.</p>
+  <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 16px; border-radius: 8px; margin: 20px 0;">
+    <p style="margin: 4px 0; color: #065f46;"><strong>Leave Category:</strong> {{leave_type}}</p>
+    <p style="margin: 4px 0; color: #065f46;"><strong>Duration:</strong> {{start_date}} to {{end_date}} ({{days_count}} days)</p>
+    <p style="margin: 4px 0; color: #065f46;"><strong>Approved By:</strong> {{manager_name}}</p>
+  </div>
+  <p>Enjoy your scheduled leave!</p>
+  <br/>
+  <p>Best regards,<br/><strong>HR & People Operations</strong></p>
+</div>`,
+        placeholders: ['employee_name', 'leave_type', 'start_date', 'end_date', 'days_count', 'manager_name'],
+        isSystem: true,
+        isActive: true,
+      },
+      {
+        name: 'Leave Request Rejected',
+        code: 'LEAVE_REJECTED',
+        category: 'LEAVE',
+        subject: 'Leave Request Status Update - {{leave_type}}',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #ef4444; margin-top: 0;">Leave Request Declined</h2>
+  <p>Hello <strong>{{employee_name}}</strong>,</p>
+  <p>Your request for <strong>{{leave_type}}</strong> from {{start_date}} to {{end_date}} could not be approved at this time.</p>
+  <div style="background-color: #fef2f2; border: 1px solid #fecaca; padding: 16px; border-radius: 8px; margin: 20px 0;">
+    <p style="margin: 4px 0; color: #991b1b;"><strong>Reason / Notes:</strong> {{rejection_reason}}</p>
+    <p style="margin: 4px 0; color: #991b1b;"><strong>Reviewed By:</strong> {{manager_name}}</p>
+  </div>
+  <p>Please contact your direct manager if you need to adjust your request or discuss further schedule options.</p>
+  <br/>
+  <p>Best regards,<br/><strong>HR Operations</strong></p>
+</div>`,
+        placeholders: ['employee_name', 'leave_type', 'start_date', 'end_date', 'rejection_reason', 'manager_name'],
+        isSystem: true,
+        isActive: true,
+      },
+      {
+        name: 'Interview Schedule Invitation',
+        code: 'INTERVIEW_INVITATION',
+        category: 'RECRUITMENT',
+        subject: 'Interview Schedule: {{job_title}} at {{company_name}}',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #4f46e5; margin-top: 0;">Interview Invitation</h2>
+  <p>Dear <strong>{{candidate_name}}</strong>,</p>
+  <p>Thank you for your interest in joining <strong>{{company_name}}</strong>! We reviewed your background for the <strong>{{job_title}}</strong> position and would love to schedule an interview.</p>
+  <div style="background-color: #f5f3ff; border: 1px solid #ddd6fe; padding: 16px; border-radius: 8px; margin: 20px 0;">
+    <p style="margin: 4px 0; color: #5b21b6;"><strong>Position:</strong> {{job_title}}</p>
+    <p style="margin: 4px 0; color: #5b21b6;"><strong>Date & Time:</strong> {{interview_date}} at {{interview_time}}</p>
+    <p style="margin: 4px 0; color: #5b21b6;"><strong>Format / Mode:</strong> {{interview_mode}}</p>
+  </div>
+  <p>Please reply to confirm your availability for this slot.</p>
+  <br/>
+  <p>Best regards,<br/><strong>Talent Acquisition Team</strong><br/>{{company_name}}</p>
+</div>`,
+        placeholders: ['candidate_name', 'job_title', 'company_name', 'interview_date', 'interview_time', 'interview_mode'],
+        isSystem: true,
+        isActive: true,
+      },
+      {
+        name: 'Official Job Offer Letter',
+        code: 'OFFER_LETTER',
+        category: 'RECRUITMENT',
+        subject: 'Job Offer: {{job_title}} - {{company_name}}',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #059669; margin-top: 0;">Congratulations on Your Job Offer!</h2>
+  <p>Dear <strong>{{candidate_name}}</strong>,</p>
+  <p>We are delighted to extend a formal offer of employment for the <strong>{{job_title}}</strong> role at <strong>{{company_name}}</strong>.</p>
+  <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 16px; border-radius: 8px; margin: 20px 0;">
+    <p style="margin: 4px 0; color: #166534;"><strong>Designation:</strong> {{job_title}}</p>
+    <p style="margin: 4px 0; color: #166534;"><strong>Joining Date:</strong> {{joining_date}}</p>
+    <p style="margin: 4px 0; color: #166534;"><strong>Annual Compensation:</strong> {{salary}}</p>
+  </div>
+  <p>Please review and sign the attached agreement to accept this offer.</p>
+  <br/>
+  <p>Warm regards,<br/><strong>Human Resources Department</strong><br/>{{company_name}}</p>
+</div>`,
+        placeholders: ['candidate_name', 'job_title', 'company_name', 'joining_date', 'salary'],
+        isSystem: true,
+        isActive: true,
+      },
+      {
+        name: 'Monthly Payslip Notification',
+        code: 'PAYSLIP_RELEASE',
+        category: 'PAYROLL',
+        subject: 'Monthly Payslip Released for {{month_year}}',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #4f46e5; margin-top: 0;">Salary Payslip Published</h2>
+  <p>Dear <strong>{{employee_name}}</strong>,</p>
+  <p>Your salary payslip for <strong>{{month_year}}</strong> has been calculated and is available for viewing.</p>
+  <p style="text-align: center; margin: 30px 0;">
+    <a href="{{login_url}}" style="background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; display: inline-block;">View & Download Payslip</a>
+  </p>
+  <p>If you notice any discrepancy in your allowance or deductions, please contact Payroll Support.</p>
+  <br/>
+  <p>Sincerely,<br/><strong>Payroll & Compensation Team</strong></p>
+</div>`,
+        placeholders: ['employee_name', 'month_year', 'login_url'],
+        isSystem: true,
+        isActive: true,
+      },
+      {
+        name: 'Corporate HR Announcement',
+        code: 'ANNOUNCEMENT',
+        category: 'GENERAL',
+        subject: '[Announcement] {{announcement_title}}',
+        body: `<div style="font-family: Arial, sans-serif; color: #333333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+  <h2 style="color: #4f46e5; margin-top: 0;">{{announcement_title}}</h2>
+  <p>Dear Team,</p>
+  <div style="background-color: #f8fafc; border-left: 4px solid #4f46e5; padding: 16px; margin: 20px 0;">
+    {{announcement_content}}
+  </div>
+  <p>Thank you for your attention.</p>
+  <br/>
+  <p>Best regards,<br/><strong>{{company_name}} Leadership Team</strong></p>
+</div>`,
+        placeholders: ['announcement_title', 'announcement_content', 'company_name'],
+        isSystem: true,
+        isActive: true,
+      },
+    ];
+
+    for (const tmpl of defaults) {
+      await (this.prisma as any).emailTemplate.upsert({
+        where: { tenantId_code: { tenantId, code: tmpl.code } },
+        update: {},
+        create: { tenantId, ...tmpl },
+      });
+    }
+  }
+
+  async getEmailTemplates(tenantIdInput: string, category?: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+
+    let count = await (this.prisma as any).emailTemplate.count({ where: { tenantId } });
+    if (count === 0) {
+      await this.seedDefaultEmailTemplates(tenantId);
+    }
+
+    const where: any = { tenantId };
+    if (category && category !== 'ALL') {
+      where.category = category;
+    }
+
+    return (this.prisma as any).emailTemplate.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async getEmailTemplateById(tenantId: string, id: string) {
+    const template = await (this.prisma as any).emailTemplate.findFirst({
+      where: { id, tenantId },
+    });
+    if (!template) throw new NotFoundException('Email template not found');
+    return template;
+  }
+
+  async createEmailTemplate(tenantId: string, dto: any) {
+    const code = (dto.code || dto.name || 'CUSTOM_TEMPLATE')
+      .toUpperCase()
+      .replace(/[^A-Z0-9_]/g, '_');
+
+    const existing = await (this.prisma as any).emailTemplate.findFirst({
+      where: { tenantId, code },
+    });
+
+    if (existing) {
+      throw new BadRequestException(`Email template with code '${code}' already exists.`);
+    }
+
+    return (this.prisma as any).emailTemplate.create({
+      data: {
+        tenantId,
+        name: dto.name,
+        code,
+        category: dto.category || 'GENERAL',
+        subject: dto.subject,
+        body: dto.body,
+        placeholders: dto.placeholders || [],
+        isSystem: false,
+        isActive: dto.isActive ?? true,
+      },
+    });
+  }
+
+  async updateEmailTemplate(tenantId: string, id: string, dto: any) {
+    const template = await this.getEmailTemplateById(tenantId, id);
+
+    return (this.prisma as any).emailTemplate.update({
+      where: { id: template.id },
+      data: {
+        name: dto.name,
+        category: dto.category,
+        subject: dto.subject,
+        body: dto.body,
+        placeholders: dto.placeholders,
+        isActive: dto.isActive,
+      },
+    });
+  }
+
+  async deleteEmailTemplate(tenantId: string, id: string) {
+    const template = await this.getEmailTemplateById(tenantId, id);
+
+    if (template.isSystem) {
+      throw new BadRequestException('Standard system email templates cannot be deleted.');
+    }
+
+    return (this.prisma as any).emailTemplate.delete({
+      where: { id: template.id },
+    });
+  }
+
+  async sendTestTemplateEmail(tenantId: string, id: string, dto: { recipientEmail: string }) {
+    const template = await this.getEmailTemplateById(tenantId, id);
+    const config = await this.getSmtpConfig(tenantId);
+
+    // Mock variable replacement
+    let subject = template.subject;
+    let body = template.body;
+
+    const sampleVars: Record<string, string> = {
+      employee_name: 'John Doe',
+      company_name: 'Acme Corporation',
+      designation: 'Senior Software Engineer',
+      department: 'Engineering',
+      employee_id: '26ENG0042',
+      login_url: 'https://hrms.acme.com/portal',
+      leave_type: 'Paid Annual Leave',
+      start_date: '2026-09-01',
+      end_date: '2026-09-05',
+      days_count: '5',
+      manager_name: 'Sarah Connor',
+      rejection_reason: 'Overlapping team vacation schedule during release week.',
+      candidate_name: 'Alex Mercer',
+      job_title: 'Full Stack Developer',
+      interview_date: '2026-08-25',
+      interview_time: '10:00 AM EST',
+      interview_mode: 'Google Meet Video Call',
+      joining_date: '2026-09-15',
+      salary: '$120,000 / year',
+      month_year: 'August 2026',
+      announcement_title: 'Office Relocation & Work From Home Updates',
+      announcement_content: 'We are expanding our main technology hub next month! Flexible remote working arrangements remain active.',
+    };
+
+    Object.entries(sampleVars).forEach(([key, val]) => {
+      const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
+      subject = subject.replace(regex, val);
+      body = body.replace(regex, val);
+    });
+
+    const secure = config.encryption === 'SSL' || config.port === 465;
+
+    const transporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure,
+      auth: config.username ? { user: config.username, pass: config.password } : undefined,
+      tls: { rejectUnauthorized: false },
+    });
+
+    try {
+      const info = await transporter.sendMail({
+        from: `"${config.fromName}" <${config.fromEmail}>`,
+        to: dto.recipientEmail,
+        subject: `[TEST PREVIEW] ${subject}`,
+        html: body,
+      });
+
+      return {
+        success: true,
+        message: `Template preview email successfully sent to ${dto.recipientEmail}`,
+        messageId: info.messageId,
+      };
+    } catch (err: any) {
+      throw new BadRequestException(`Email Dispatch Failed: ${err.message}`);
+    }
+  }
 }
+

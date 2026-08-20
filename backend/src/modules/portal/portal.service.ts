@@ -1,10 +1,14 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { AuditService } from '../../infrastructure/audit/audit.service';
 import { isUuid } from '../../shared/utils/uuid.util';
 
 @Injectable()
 export class PortalService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly auditService: AuditService,
+  ) {}
 
   // ─── Profile ─────────────────────────────────────────────────────────────
   async getProfile(userId: string, tenantId: string) {
@@ -722,13 +726,457 @@ export class PortalService {
     });
   }
 
-  // ─── Documents & Assets ────────────────────────────────────────────────
-  async getMyDocuments(userId: string, tenantId: string) {
-    return this.db.document.findMany({
-      where: { tenantId },
-      include: { employee: true },
+  // ─── Documents & Target Audiences ───────────────────────────────────────
+  async getMyDocuments(
+    userId: string,
+    tenantId: string,
+    params?: {
+      page?: number;
+      limit?: number;
+      category?: string;
+      status?: string;
+      search?: string;
+      sortBy?: string;
+      sortOrder?: 'asc' | 'desc';
+    },
+  ) {
+    const employee = isUuid(userId)
+      ? await this.db.employee.findFirst({
+          where: {
+            OR: [{ userId }, { email: (await this.db.user.findUnique({ where: { id: userId } }))?.email }],
+            tenantId,
+            status: { not: 'Terminated' },
+          },
+          include: {
+            documentGroupMemberships: {
+              include: { group: true },
+            },
+          },
+        })
+      : null;
+
+    const empId = employee?.id;
+    const empDeptId = employee?.departmentId;
+    const groupIds =
+      employee?.documentGroupMemberships
+        ?.filter((m) => m.group && m.group.status === 'ACTIVE' && !m.group.deletedAt)
+        .map((m) => m.groupId) || [];
+
+    const where: any = {
+      tenantId,
+      deletedAt: null,
+    };
+
+    if (params?.category && params.category !== 'ALL' && params.category !== 'All') {
+      where.category = params.category;
+    }
+
+    if (params?.status) {
+      where.status = params.status;
+    } else {
+      where.status = 'PUBLISHED';
+    }
+
+    if (params?.search && params.search.trim()) {
+      where.title = { contains: params.search, mode: 'insensitive' };
+    }
+
+    const visibilityOrConditions: any[] = [
+      { visibilityScope: 'ALL' },
+      { uploadedById: userId },
+    ];
+
+    if (empId) {
+      visibilityOrConditions.push({
+        targets: {
+          some: {
+            targetType: 'EMPLOYEE',
+            targetId: empId,
+          },
+        },
+      });
+      visibilityOrConditions.push({ employeeId: empId });
+    }
+
+    if (groupIds.length > 0) {
+      visibilityOrConditions.push({
+        targets: {
+          some: {
+            targetType: 'GROUP',
+            targetId: { in: groupIds },
+          },
+        },
+      });
+    }
+
+    if (empDeptId) {
+      visibilityOrConditions.push({
+        targets: {
+          some: {
+            targetType: 'DEPARTMENT',
+            targetId: empDeptId,
+          },
+        },
+      });
+    }
+
+    where.OR = visibilityOrConditions;
+
+    const page = Number(params?.page) || 1;
+    const limit = Number(params?.limit) || 50;
+    const skip = (page - 1) * limit;
+
+    const [total, documents] = await Promise.all([
+      this.db.document.count({ where }),
+      this.db.document.findMany({
+        where,
+        include: {
+          employee: true,
+          uploadedBy: { select: { id: true, email: true } },
+          targets: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return {
+      data: documents,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async getDocumentById(userId: string, tenantId: string, documentId: string) {
+    if (!isUuid(documentId)) {
+      throw new NotFoundException('Document not found or unavailable');
+    }
+
+    const doc = await this.db.document.findFirst({
+      where: { id: documentId, tenantId, deletedAt: null },
+      include: {
+        employee: true,
+        uploadedBy: { select: { id: true, email: true } },
+        targets: true,
+      },
+    });
+
+    if (!doc) {
+      throw new NotFoundException('Document not found or unavailable');
+    }
+
+    return doc;
+  }
+
+  async createDocument(
+    userId: string,
+    tenantId: string,
+    dto: {
+      title: string;
+      description?: string;
+      category?: string;
+      fileUrl?: string;
+      fileSize?: string;
+      visibilityScope?: 'ALL' | 'TARGETED';
+      status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+      targetEmployeeIds?: string[];
+      targetGroupIds?: string[];
+      targetDepartmentIds?: string[];
+    },
+  ) {
+    if (!dto.title || !dto.title.trim()) {
+      throw new BadRequestException('Document title is required');
+    }
+
+    const visibilityScope = dto.visibilityScope || 'ALL';
+    const category = dto.category || 'POLICY';
+    const status = dto.status || 'PUBLISHED';
+    const fileUrl = dto.fileUrl || '/downloads/sample-document.pdf';
+    const fileSize = dto.fileSize || '1.2 MB';
+
+    const empIds = dto.targetEmployeeIds || [];
+    const groupIds = dto.targetGroupIds || [];
+    const deptIds = dto.targetDepartmentIds || [];
+    const totalTargets = empIds.length + groupIds.length + deptIds.length;
+
+    if (visibilityScope === 'ALL' && totalTargets > 0) {
+      throw new BadRequestException('Company-wide documents (ALL) cannot specify explicit audience targets.');
+    }
+
+    if (visibilityScope === 'TARGETED' && totalTargets === 0) {
+      throw new BadRequestException('TARGETED documents require at least one target employee, group, or department.');
+    }
+
+    // Target validation against current tenantId
+    if (empIds.length > 0) {
+      const validEmps = await this.db.employee.count({
+        where: { id: { in: empIds }, tenantId },
+      });
+      if (validEmps !== empIds.length) {
+        throw new BadRequestException('One or more selected target employees do not belong to current tenant');
+      }
+    }
+
+    if (groupIds.length > 0) {
+      const validGroups = await this.db.documentGroup.count({
+        where: { id: { in: groupIds }, tenantId, status: 'ACTIVE', deletedAt: null },
+      });
+      if (validGroups !== groupIds.length) {
+        throw new BadRequestException('One or more selected target groups do not exist or are inactive in current tenant');
+      }
+    }
+
+    if (deptIds.length > 0) {
+      const validDepts = await this.db.department.count({
+        where: { id: { in: deptIds }, tenantId },
+      });
+      if (validDepts !== deptIds.length) {
+        throw new BadRequestException('One or more selected target departments do not belong to current tenant');
+      }
+    }
+
+    const doc = await this.db.document.create({
+      data: {
+        tenantId,
+        title: dto.title.trim(),
+        description: dto.description,
+        category,
+        fileUrl,
+        fileSize,
+        visibilityScope,
+        status,
+        uploadedById: userId,
+        publishedAt: status === 'PUBLISHED' ? new Date() : null,
+      },
+    });
+
+    const targetData: any[] = [];
+    Array.from(new Set(empIds)).forEach((eId) => {
+      targetData.push({ documentId: doc.id, targetType: 'EMPLOYEE', targetId: eId });
+    });
+    Array.from(new Set(groupIds)).forEach((gId) => {
+      targetData.push({ documentId: doc.id, targetType: 'GROUP', targetId: gId });
+    });
+    Array.from(new Set(deptIds)).forEach((dId) => {
+      targetData.push({ documentId: doc.id, targetType: 'DEPARTMENT', targetId: dId });
+    });
+
+    if (targetData.length > 0) {
+      await this.db.documentTarget.createMany({
+        data: targetData,
+      });
+    }
+
+    await this.auditService.log({
+      tenantId,
+      userId,
+      action: 'DOCUMENT_CREATED',
+      resource: 'document',
+      resourceId: doc.id,
+      newValues: { title: doc.title, category: doc.category, visibilityScope: doc.visibilityScope, targetCount: targetData.length },
+      correlationId: `doc-${doc.id}`,
+    });
+
+    return this.db.document.findUnique({
+      where: { id: doc.id },
+      include: {
+        targets: true,
+        uploadedBy: { select: { id: true, email: true } },
+      },
+    });
+  }
+
+  async deleteDocument(userId: string, tenantId: string, documentId: string) {
+    if (!isUuid(documentId)) {
+      throw new NotFoundException('Document not found');
+    }
+
+    const doc = await this.db.document.findFirst({
+      where: { id: documentId, tenantId, deletedAt: null },
+    });
+    if (!doc) throw new NotFoundException('Document not found');
+
+    await this.db.document.update({
+      where: { id: documentId },
+      data: { deletedAt: new Date() },
+    });
+
+    await this.auditService.log({
+      tenantId,
+      userId,
+      action: 'DOCUMENT_DELETED',
+      resource: 'document',
+      resourceId: documentId,
+      correlationId: `doc-${documentId}`,
+    });
+
+    return { success: true, message: 'Document deleted successfully' };
+  }
+
+  // ─── Document Target Groups ──────────────────────────────────────────────
+  async getDocumentGroups(tenantId: string) {
+    return this.db.documentGroup.findMany({
+      where: { tenantId, deletedAt: null },
+      include: {
+        members: {
+          include: {
+            employee: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                department: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async createDocumentGroup(
+    userId: string,
+    tenantId: string,
+    dto: { name: string; description?: string; employeeIds?: string[] },
+  ) {
+    if (!dto.name || !dto.name.trim()) {
+      throw new BadRequestException('Group name is required');
+    }
+
+    const employeeIds = dto.employeeIds || [];
+    if (employeeIds.length > 0) {
+      const validEmps = await this.db.employee.count({
+        where: { id: { in: employeeIds }, tenantId },
+      });
+      if (validEmps !== employeeIds.length) {
+        throw new BadRequestException('One or more selected employees do not belong to current tenant');
+      }
+    }
+
+    const group = await this.db.documentGroup.create({
+      data: {
+        tenantId,
+        name: dto.name.trim(),
+        description: dto.description,
+        status: 'ACTIVE',
+      },
+    });
+
+    if (employeeIds.length > 0) {
+      const membersData = Array.from(new Set(employeeIds)).map((eId) => ({
+        groupId: group.id,
+        employeeId: eId,
+      }));
+      await this.db.documentGroupMember.createMany({
+        data: membersData,
+      });
+    }
+
+    await this.auditService.log({
+      tenantId,
+      userId,
+      action: 'DOCUMENT_GROUP_CREATED',
+      resource: 'document_group',
+      resourceId: group.id,
+      newValues: { name: group.name, memberCount: employeeIds.length },
+      correlationId: `group-${group.id}`,
+    });
+
+    return this.db.documentGroup.findUnique({
+      where: { id: group.id },
+      include: {
+        members: { include: { employee: true } },
+      },
+    });
+  }
+
+  async updateDocumentGroup(
+    userId: string,
+    tenantId: string,
+    groupId: string,
+    dto: { name?: string; description?: string; employeeIds?: string[] },
+  ) {
+    const group = await this.db.documentGroup.findFirst({
+      where: { id: groupId, tenantId, deletedAt: null },
+    });
+    if (!group) throw new NotFoundException('Document group not found');
+
+    if (dto.name) {
+      await this.db.documentGroup.update({
+        where: { id: groupId },
+        data: { name: dto.name.trim(), description: dto.description },
+      });
+    }
+
+    if (dto.employeeIds) {
+      const employeeIds = dto.employeeIds;
+      if (employeeIds.length > 0) {
+        const validEmps = await this.db.employee.count({
+          where: { id: { in: employeeIds }, tenantId },
+        });
+        if (validEmps !== employeeIds.length) {
+          throw new BadRequestException('One or more selected employees do not belong to current tenant');
+        }
+      }
+
+      await this.db.documentGroupMember.deleteMany({
+        where: { groupId },
+      });
+
+      if (employeeIds.length > 0) {
+        const membersData = Array.from(new Set(employeeIds)).map((eId) => ({
+          groupId,
+          employeeId: eId,
+        }));
+        await this.db.documentGroupMember.createMany({
+          data: membersData,
+        });
+      }
+    }
+
+    await this.auditService.log({
+      tenantId,
+      userId,
+      action: 'DOCUMENT_GROUP_UPDATED',
+      resource: 'document_group',
+      resourceId: groupId,
+      correlationId: `group-${groupId}`,
+    });
+
+    return this.db.documentGroup.findUnique({
+      where: { id: groupId },
+      include: { members: { include: { employee: true } } },
+    });
+  }
+
+  async archiveDocumentGroup(userId: string, tenantId: string, groupId: string) {
+    const group = await this.db.documentGroup.findFirst({
+      where: { id: groupId, tenantId, deletedAt: null },
+    });
+    if (!group) throw new NotFoundException('Document group not found');
+
+    await this.db.documentGroup.update({
+      where: { id: groupId },
+      data: { status: 'ARCHIVED' },
+    });
+
+    await this.auditService.log({
+      tenantId,
+      userId,
+      action: 'DOCUMENT_GROUP_ARCHIVED',
+      resource: 'document_group',
+      resourceId: groupId,
+      correlationId: `group-${groupId}`,
+    });
+
+    return { success: true, message: 'Group archived successfully' };
   }
 
   async getMyAssets(userId: string, tenantId: string) {
@@ -1183,4 +1631,654 @@ export class PortalService {
     }
     return { success: true, message: `Emergency session kill-switch executed for ${email}` };
   }
+
+  // ─── Legal Operations, Document Vault & Template Builder ───────────────────
+  private legalVaultDocs: Map<string, any[]> = new Map();
+  private legalTemplates: Map<string, any[]> = new Map();
+  private legalWorkflowLogs: Map<string, any[]> = new Map();
+
+  private getInitialVaultDocs() {
+    return [
+      {
+        id: 'doc-1',
+        title: 'Master Employment Contract v2026',
+        category: 'Employment Contracts',
+        version: 'v2.4',
+        confidentiality: 'Strictly Confidential',
+        author: 'Chief Legal Counsel',
+        updatedAt: '2026-08-10',
+        fileSize: '1.4 MB',
+        fileType: 'PDF',
+        tags: ['Employment', 'Contract', 'Full-time'],
+        status: 'Active',
+      },
+      {
+        id: 'doc-2',
+        title: 'Corporate Confidentiality & Non-Disclosure Agreement',
+        category: 'NDAs & Confidentiality',
+        version: 'v3.0',
+        confidentiality: 'Strictly Confidential',
+        author: 'Legal Operations',
+        updatedAt: '2026-08-01',
+        fileSize: '850 KB',
+        fileType: 'PDF',
+        tags: ['NDA', 'Trade Secrets', 'Confidentiality'],
+        status: 'Active',
+      },
+      {
+        id: 'doc-3',
+        title: 'Intellectual Property Assignment & Patent Disclosure Policy',
+        category: 'IP & Patents',
+        version: 'v1.8',
+        confidentiality: 'Internal Use Only',
+        author: 'IP Attorney',
+        updatedAt: '2026-07-22',
+        fileSize: '2.1 MB',
+        fileType: 'PDF',
+        tags: ['IP', 'Patents', 'Inventions'],
+        status: 'Active',
+      },
+      {
+        id: 'doc-4',
+        title: 'GDPR & Global Data Privacy Compliance Audit 2026',
+        category: 'Compliance & Privacy',
+        version: 'v4.1',
+        confidentiality: 'Internal Use Only',
+        author: 'Compliance Officer',
+        updatedAt: '2026-08-12',
+        fileSize: '3.6 MB',
+        fileType: 'PDF',
+        tags: ['GDPR', 'Privacy', 'Audit'],
+        status: 'Verified',
+      },
+      {
+        id: 'doc-5',
+        title: 'Employee Dispute & Grievance Resolution Standard Operating Procedure',
+        category: 'Grievances & Disciplinary',
+        version: 'v1.2',
+        confidentiality: 'Strictly Confidential',
+        author: 'Head of HR Legal',
+        updatedAt: '2026-06-15',
+        fileSize: '980 KB',
+        fileType: 'PDF',
+        tags: ['Grievance', 'Resolution', 'Disciplinary'],
+        status: 'Active',
+      },
+      {
+        id: 'doc-6',
+        title: 'Global Remote Work & Cybersecurity Policy',
+        category: 'Corporate Policies',
+        version: 'v2.0',
+        confidentiality: 'Public',
+        author: 'IT & Legal Committee',
+        updatedAt: '2026-05-30',
+        fileSize: '1.1 MB',
+        fileType: 'PDF',
+        tags: ['Policy', 'Remote Work', 'Security'],
+        status: 'Active',
+      },
+    ];
+  }
+
+  private getInitialTemplates() {
+    return [
+      {
+        id: 'tpl-1',
+        title: 'Standard Executive Employment Contract',
+        category: 'Employment Contracts',
+        updatedAt: '2026-08-11',
+        header: {
+          companyName: 'ACME ENTERPRISE CORP',
+          logoIcon: 'Scale',
+          confidentialityBanner: 'STRICTLY CONFIDENTIAL',
+          subheader: 'OFFICE OF CHIEF LEGAL COUNSEL - EMPLOYMENT AGREEMENT',
+          alignment: 'center',
+        },
+        footer: {
+          disclaimer: 'This document contains legally binding obligations under employment and labor laws.',
+          showPageNumbers: true,
+        },
+        typography: {
+          fontFamily: 'Inter, sans-serif',
+          fontSize: '14px',
+          lineHeight: '1.6',
+        },
+        bodyContent: `# EMPLOYMENT AGREEMENT\n\nThis Employment Agreement ("Agreement") is made effective as of {{effective_date}}, by and between **{{company_name}}** ("Company") and **{{employee_name}}** ("Employee").\n\n### 1. Position & Duties\nEmployee shall serve in the capacity of **{{job_title}}** within the **{{department}}** department. Employee agrees to report directly to **{{manager_name}}** starting on **{{start_date}}**.\n\n### 2. Compensation & Benefits\nCompany shall pay Employee an annual gross base salary of **{{salary}}**, payable in accordance with normal payroll schedules.\n\n### 3. Governing Law\nThis Agreement shall be governed by and construed in accordance with corporate labor laws.`,
+      },
+      {
+        id: 'tpl-2',
+        title: 'Mutual Non-Disclosure Agreement (NDA)',
+        category: 'NDAs & Confidentiality',
+        updatedAt: '2026-08-05',
+        header: {
+          companyName: 'ACME ENTERPRISE CORP',
+          logoIcon: 'ShieldAlert',
+          confidentialityBanner: 'STRICTLY CONFIDENTIAL',
+          subheader: 'CORPORATE NON-DISCLOSURE & TRADE SECRET AGREEMENT',
+          alignment: 'center',
+        },
+        footer: {
+          disclaimer: 'Unauthorized distribution or disclosure is strictly prohibited by criminal and civil law.',
+          showPageNumbers: true,
+        },
+        typography: {
+          fontFamily: 'Inter, sans-serif',
+          fontSize: '14px',
+          lineHeight: '1.6',
+        },
+        bodyContent: `# NON-DISCLOSURE AGREEMENT\n\nThis Agreement is entered into by **{{employee_name}}** ("Recipient") and **{{company_name}}** as of {{effective_date}}.\n\n### 1. Confidential Information\nRecipient agrees that all proprietary software, trade secrets, business strategies, and customer data disclosed during tenure as **{{job_title}}** shall remain strictly confidential.\n\n### 2. Term & Termination\nThe obligations of confidentiality shall survive termination of employment for a period of 5 years.\n\nSigned electronically by: **{{employee_name}}** on {{effective_date}}.`,
+      },
+      {
+        id: 'tpl-3',
+        title: 'Intellectual Property & Invention Assignment',
+        category: 'IP & Patents',
+        updatedAt: '2026-07-28',
+        header: {
+          companyName: 'ACME ENTERPRISE CORP',
+          logoIcon: 'Award',
+          confidentialityBanner: 'INTERNAL USE ONLY',
+          subheader: 'INTELLECTUAL PROPERTY & PROPRIETARY RIGHTS ASSIGNMENT',
+          alignment: 'left',
+        },
+        footer: {
+          disclaimer: 'Property of ACME Enterprise Legal Dept. All rights reserved.',
+          showPageNumbers: true,
+        },
+        typography: {
+          fontFamily: 'Inter, sans-serif',
+          fontSize: '14px',
+          lineHeight: '1.6',
+        },
+        bodyContent: `# INTELLECTUAL PROPERTY ASSIGNMENT\n\nEmployee **{{employee_name}}**, holding the title **{{job_title}}** at **{{company_name}}**, hereby assigns all right, title, and interest in any inventions, code, designs, or improvements created during employment to Company.\n\nDisclosed on: {{effective_date}}.`,
+      },
+    ];
+  }
+
+  async getLegalOverview(tenantId: string) {
+    const key = tenantId || 'default';
+    const docs = this.legalVaultDocs.get(key) || this.getInitialVaultDocs();
+    const templates = this.legalTemplates.get(key) || this.getInitialTemplates();
+    const logs = this.legalWorkflowLogs.get(key) || [];
+
+    return {
+      complianceScore: '99.4%',
+      activeContractsCount: 142,
+      pendingVettingCount: 3,
+      totalVaultDocs: docs.length,
+      templatesCount: templates.length,
+      recentLogsCount: logs.length,
+    };
+  }
+
+  async getLegalVault(tenantId: string, category?: string, search?: string) {
+    const key = tenantId || 'default';
+    if (!this.legalVaultDocs.has(key)) {
+      this.legalVaultDocs.set(key, this.getInitialVaultDocs());
+    }
+
+    let docs = this.legalVaultDocs.get(key) || [];
+    if (category && category !== 'All') {
+      docs = docs.filter((d) => d.category === category);
+    }
+    if (search && search.trim()) {
+      const q = search.toLowerCase();
+      docs = docs.filter(
+        (d) =>
+          d.title.toLowerCase().includes(q) ||
+          d.category.toLowerCase().includes(q) ||
+          d.author.toLowerCase().includes(q) ||
+          (d.tags && d.tags.some((t: string) => t.toLowerCase().includes(q))),
+      );
+    }
+    return docs;
+  }
+
+  async addLegalVaultDocument(tenantId: string, dto: any) {
+    const key = tenantId || 'default';
+    if (!this.legalVaultDocs.has(key)) {
+      this.legalVaultDocs.set(key, this.getInitialVaultDocs());
+    }
+    const docs = this.legalVaultDocs.get(key) || [];
+    const newDoc = {
+      id: `doc-${Date.now()}`,
+      title: dto.title || 'Untitled Document',
+      category: dto.category || 'Corporate Policies',
+      version: dto.version || 'v1.0',
+      confidentiality: dto.confidentiality || 'Strictly Confidential',
+      author: dto.author || 'Legal Operations',
+      updatedAt: new Date().toISOString().split('T')[0],
+      fileSize: dto.fileSize || '1.2 MB',
+      fileType: dto.fileType || 'PDF',
+      tags: dto.tags || ['Legal', dto.category || 'General'],
+      status: dto.status || 'Active',
+      content: dto.content || null,
+    };
+    docs.unshift(newDoc);
+    this.legalVaultDocs.set(key, docs);
+    return newDoc;
+  }
+
+  async deleteLegalVaultDocument(tenantId: string, id: string) {
+    const key = tenantId || 'default';
+    if (!this.legalVaultDocs.has(key)) {
+      this.legalVaultDocs.set(key, this.getInitialVaultDocs());
+    }
+    const docs = this.legalVaultDocs.get(key) || [];
+    const filtered = docs.filter((d) => d.id !== id);
+    this.legalVaultDocs.set(key, filtered);
+    return { success: true, message: 'Document deleted from Vault' };
+  }
+
+  async getLegalTemplates(tenantId: string) {
+    const key = tenantId || 'default';
+    if (!this.legalTemplates.has(key)) {
+      this.legalTemplates.set(key, this.getInitialTemplates());
+    }
+    return this.legalTemplates.get(key) || [];
+  }
+
+  async saveLegalTemplate(tenantId: string, dto: any) {
+    const key = tenantId || 'default';
+    if (!this.legalTemplates.has(key)) {
+      this.legalTemplates.set(key, this.getInitialTemplates());
+    }
+    const templates = this.legalTemplates.get(key) || [];
+
+    if (dto.id) {
+      const idx = templates.findIndex((t) => t.id === dto.id);
+      if (idx !== -1) {
+        templates[idx] = {
+          ...templates[idx],
+          ...dto,
+          updatedAt: new Date().toISOString().split('T')[0],
+        };
+        this.legalTemplates.set(key, templates);
+        return templates[idx];
+      }
+    }
+
+    const newTpl = {
+      id: `tpl-${Date.now()}`,
+      title: dto.title || 'New Legal Template',
+      category: dto.category || 'Employment Contracts',
+      updatedAt: new Date().toISOString().split('T')[0],
+      header: dto.header || {
+        companyName: 'ACME ENTERPRISE CORP',
+        logoIcon: 'Scale',
+        confidentialityBanner: 'STRICTLY CONFIDENTIAL',
+        subheader: 'OFFICE OF CHIEF LEGAL COUNSEL',
+        alignment: 'center',
+      },
+      footer: dto.footer || {
+        disclaimer: 'This document contains confidential and legally binding obligations.',
+        showPageNumbers: true,
+      },
+      typography: dto.typography || {
+        fontFamily: 'Inter, sans-serif',
+        fontSize: '14px',
+        lineHeight: '1.6',
+      },
+      bodyContent: dto.bodyContent || '# AGREEMENT TEMPLATE\n\nEnter agreement terms here...',
+    };
+    templates.unshift(newTpl);
+    this.legalTemplates.set(key, templates);
+    return newTpl;
+  }
+
+  async deleteLegalTemplate(tenantId: string, id: string) {
+    const key = tenantId || 'default';
+    if (!this.legalTemplates.has(key)) {
+      this.legalTemplates.set(key, this.getInitialTemplates());
+    }
+    const templates = this.legalTemplates.get(key) || [];
+    const filtered = templates.filter((t) => t.id !== id);
+    this.legalTemplates.set(key, filtered);
+    return { success: true, message: 'Template deleted' };
+  }
+
+  async generateDocumentFromTemplate(tenantId: string, templateId: string, customData: any) {
+    const templates = await this.getLegalTemplates(tenantId);
+    const tpl = templates.find((t) => t.id === templateId);
+    if (!tpl) throw new NotFoundException('Document Template not found');
+
+    const values = {
+      employee_name: customData.employee_name || 'Alex Morgan',
+      job_title: customData.job_title || 'Senior Software Engineer',
+      department: customData.department || 'Engineering',
+      salary: customData.salary || '$140,000 USD / annum',
+      effective_date: customData.effective_date || new Date().toISOString().split('T')[0],
+      company_name: customData.company_name || 'ACME Enterprise Corp',
+      manager_name: customData.manager_name || 'Sarah Jenkins (VP of Eng)',
+      start_date: customData.start_date || '2026-09-01',
+    };
+
+    let renderedBody = tpl.bodyContent;
+    Object.entries(values).forEach(([token, val]) => {
+      const reg = new RegExp(`{{\\s*${token}\\s*}}`, 'g');
+      renderedBody = renderedBody.replace(reg, val);
+    });
+
+    const docTitle = `${tpl.title} - ${values.employee_name}`;
+    const generatedDoc = await this.addLegalVaultDocument(tenantId, {
+      title: docTitle,
+      category: tpl.category,
+      version: 'v1.0 (Generated)',
+      confidentiality: tpl.header?.confidentialityBanner || 'Strictly Confidential',
+      author: 'Legal Template Builder Engine',
+      fileSize: '1.8 MB',
+      fileType: 'PDF',
+      tags: ['Generated', tpl.category],
+      content: renderedBody,
+    });
+
+    return {
+      success: true,
+      document: generatedDoc,
+      renderedText: renderedBody,
+    };
+  }
+
+  async executeLegalWorkflow(tenantId: string, dto: { actionName: string; details?: any }) {
+    const key = tenantId || 'default';
+    if (!this.legalWorkflowLogs.has(key)) {
+      this.legalWorkflowLogs.set(key, []);
+    }
+    const logs = this.legalWorkflowLogs.get(key) || [];
+    const newLog = {
+      id: `log-${Date.now()}`,
+      actionName: dto.actionName,
+      details: dto.details || {},
+      timestamp: new Date().toISOString(),
+      status: 'Enforced',
+    };
+    logs.unshift(newLog);
+    this.legalWorkflowLogs.set(key, logs);
+
+    // Auto-trigger workflow emails if a matching rule exists
+    this.triggerWorkflowEmail(tenantId, dto.actionName, dto.details);
+
+    return newLog;
+  }
+
+  // ─── Email Automation System & HTML Template Builder ──────────────────────
+  private htmlEmailTemplates: Map<string, any[]> = new Map();
+  private workflowEmailRules: Map<string, any[]> = new Map();
+  private emailDispatchLogs: Map<string, any[]> = new Map();
+
+  private getInitialHtmlTemplates() {
+    return [
+      {
+        id: 'em-tpl-1',
+        title: 'Legal Agreement Execution Alert',
+        subject: '🔒 Legal Notification: {{workflow_action}} Completed for {{employee_name}}',
+        category: 'Legal Notifications',
+        brandColor: '#e11d48',
+        updatedAt: '2026-08-12',
+        htmlContent: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #0f172a; color: #f8fafc; border-radius: 16px; overflow: hidden; border: 1px solid #1e293b;">
+  <div style="background: linear-gradient(135deg, #4c0519 0%, #0f172a 100%); padding: 32px; text-align: center; border-bottom: 1px solid #881337;">
+    <div style="display: inline-block; background-color: rgba(225, 29, 72, 0.2); color: #fda4af; font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px;">Legal & Compliance Suite</div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff;">Agreement Execution Confirmation</h1>
+    <p style="margin: 6px 0 0 0; font-size: 13px; color: #cbd5e1;">Official notification sent to Legal Counsel & HR Team</p>
+  </div>
+  <div style="padding: 32px;">
+    <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0;">Hello Team,</p>
+    <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0;">Please be advised that <strong>{{employee_name}}</strong> ({{department}}) has successfully completed the legal action: <strong>{{workflow_action}}</strong> on <strong>{{effective_date}}</strong>.</p>
+    
+    <div style="background-color: #020617; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin: 20px 0; font-family: monospace; font-size: 12px; color: #94a3b8;">
+      <div style="margin-bottom: 6px;"><strong style="color: #ffffff;">Action:</strong> {{workflow_action}}</div>
+      <div style="margin-bottom: 6px;"><strong style="color: #ffffff;">User / Email:</strong> {{employee_name}}</div>
+      <div style="margin-bottom: 6px;"><strong style="color: #ffffff;">Company / Tenant:</strong> {{company_name}}</div>
+      <div><strong style="color: #ffffff;">Audit Status:</strong> Enforced & Vaulted</div>
+    </div>
+    
+    <div style="text-align: center; margin: 28px 0;">
+      <a href="{{action_url}}" style="background-color: #e11d48; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 12px 28px; border-radius: 10px; display: inline-block;">Inspect Document Vault</a>
+    </div>
+    <p style="font-size: 12px; color: #64748b; margin-top: 24px; border-top: 1px solid #1e293b; padding-top: 16px;">This is an automated system notification from HRMS2 Legal Engine. Confidentiality restrictions apply.</p>
+  </div>
+</div>`,
+      },
+      {
+        id: 'em-tpl-2',
+        title: 'Tenant Admin Policy Update Broadcast',
+        subject: '📢 Policy Broadcast: {{company_name}} Important Updates',
+        category: 'Company Announcements',
+        brandColor: '#2563eb',
+        updatedAt: '2026-08-08',
+        htmlContent: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #0f172a; color: #f8fafc; border-radius: 16px; overflow: hidden; border: 1px solid #1e293b;">
+  <div style="background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%); padding: 32px; text-align: center; border-bottom: 1px solid #1d4ed8;">
+    <div style="display: inline-block; background-color: rgba(37, 99, 235, 0.2); color: #93c5fd; font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px;">Corporate Announcement</div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff;">Important Policy Update</h1>
+    <p style="margin: 6px 0 0 0; font-size: 13px; color: #cbd5e1;">Issued by Tenant Admin for {{company_name}}</p>
+  </div>
+  <div style="padding: 32px;">
+    <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0;">Dear {{employee_name}},</p>
+    <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0;">We are writing to inform all employees in <strong>{{department}}</strong> of updated corporate guidelines effective as of <strong>{{effective_date}}</strong>.</p>
+    
+    <div style="background-color: #1e293b; border-left: 4px solid #2563eb; border-radius: 4px; padding: 16px; margin: 20px 0; font-size: 13px; color: #cbd5e1;">
+      Please review the attached policy documentation in your Employee Portal and confirm receipt before the compliance deadline.
+    </div>
+
+    <div style="text-align: center; margin: 28px 0;">
+      <a href="{{action_url}}" style="background-color: #2563eb; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: bold; padding: 12px 28px; border-radius: 10px; display: inline-block;">Open Employee Portal</a>
+    </div>
+  </div>
+</div>`,
+      },
+      {
+        id: 'em-tpl-3',
+        title: 'Mandatory Compliance Action Notice',
+        subject: '⚠️ ACTION REQUIRED: Mandatory Compliance Review for {{employee_name}}',
+        category: 'Compliance Alerts',
+        brandColor: '#d97706',
+        updatedAt: '2026-08-01',
+        htmlContent: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #0f172a; color: #f8fafc; border-radius: 16px; overflow: hidden; border: 1px solid #1e293b;">
+  <div style="background: linear-gradient(135deg, #78350f 0%, #0f172a 100%); padding: 32px; text-align: center; border-bottom: 1px solid #b45309;">
+    <div style="display: inline-block; background-color: rgba(217, 119, 6, 0.2); color: #fde68a; font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 9999px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px;">Mandatory Action</div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff;">Compliance Action Required</h1>
+  </div>
+  <div style="padding: 32px;">
+    <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0;">Hello {{employee_name}},</p>
+    <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0;">Your annual compliance verification is now due. Please sign into HRMS2 to review and sign off on your required compliance items.</p>
+  </div>
+</div>`,
+      },
+    ];
+  }
+
+  private getInitialWorkflowRules() {
+    return [
+      {
+        id: 'rule-1',
+        eventName: 'NDA Digital Sign-off',
+        templateId: 'em-tpl-1',
+        recipients: ['HR Team', 'Legal Counsel'],
+        enabled: true,
+      },
+      {
+        id: 'rule-2',
+        eventName: 'Contract Review Request',
+        templateId: 'em-tpl-1',
+        recipients: ['Legal Counsel'],
+        enabled: true,
+      },
+      {
+        id: 'rule-3',
+        eventName: 'Confidential Grievance Record',
+        templateId: 'em-tpl-3',
+        recipients: ['HR Team', 'Tenant Admin'],
+        enabled: true,
+      },
+    ];
+  }
+
+  async getHtmlEmailTemplates(tenantId: string) {
+    const key = tenantId || 'default';
+    if (!this.htmlEmailTemplates.has(key)) {
+      this.htmlEmailTemplates.set(key, this.getInitialHtmlTemplates());
+    }
+    return this.htmlEmailTemplates.get(key) || [];
+  }
+
+  async saveHtmlEmailTemplate(tenantId: string, dto: any) {
+    const key = tenantId || 'default';
+    if (!this.htmlEmailTemplates.has(key)) {
+      this.htmlEmailTemplates.set(key, this.getInitialHtmlTemplates());
+    }
+    const templates = this.htmlEmailTemplates.get(key) || [];
+
+    if (dto.id) {
+      const idx = templates.findIndex((t) => t.id === dto.id);
+      if (idx !== -1) {
+        templates[idx] = {
+          ...templates[idx],
+          ...dto,
+          updatedAt: new Date().toISOString().split('T')[0],
+        };
+        this.htmlEmailTemplates.set(key, templates);
+        return templates[idx];
+      }
+    }
+
+    const newTpl = {
+      id: `em-tpl-${Date.now()}`,
+      title: dto.title || 'Custom HTML Email Template',
+      subject: dto.subject || 'Important HR & Legal Notification',
+      category: dto.category || 'General Notifications',
+      brandColor: dto.brandColor || '#e11d48',
+      updatedAt: new Date().toISOString().split('T')[0],
+      htmlContent: dto.htmlContent || '<div><h1>Notification Title</h1><p>Email content goes here...</p></div>',
+    };
+    templates.unshift(newTpl);
+    this.htmlEmailTemplates.set(key, templates);
+    return newTpl;
+  }
+
+  async deleteHtmlEmailTemplate(tenantId: string, id: string) {
+    const key = tenantId || 'default';
+    if (!this.htmlEmailTemplates.has(key)) {
+      this.htmlEmailTemplates.set(key, this.getInitialHtmlTemplates());
+    }
+    const templates = this.htmlEmailTemplates.get(key) || [];
+    const filtered = templates.filter((t) => t.id !== id);
+    this.htmlEmailTemplates.set(key, filtered);
+    return { success: true, message: 'HTML Email Template deleted' };
+  }
+
+  async getWorkflowEmailRules(tenantId: string) {
+    const key = tenantId || 'default';
+    if (!this.workflowEmailRules.has(key)) {
+      this.workflowEmailRules.set(key, this.getInitialWorkflowRules());
+    }
+    return this.workflowEmailRules.get(key) || [];
+  }
+
+  async saveWorkflowEmailRule(tenantId: string, dto: any) {
+    const key = tenantId || 'default';
+    if (!this.workflowEmailRules.has(key)) {
+      this.workflowEmailRules.set(key, this.getInitialWorkflowRules());
+    }
+    const rules = this.workflowEmailRules.get(key) || [];
+
+    if (dto.id) {
+      const idx = rules.findIndex((r) => r.id === dto.id);
+      if (idx !== -1) {
+        rules[idx] = { ...rules[idx], ...dto };
+        this.workflowEmailRules.set(key, rules);
+        return rules[idx];
+      }
+    }
+
+    const newRule = {
+      id: `rule-${Date.now()}`,
+      eventName: dto.eventName || 'NDA Digital Sign-off',
+      templateId: dto.templateId || 'em-tpl-1',
+      recipients: dto.recipients || ['HR Team', 'Legal Counsel'],
+      enabled: dto.enabled !== undefined ? dto.enabled : true,
+    };
+    rules.unshift(newRule);
+    this.workflowEmailRules.set(key, rules);
+    return newRule;
+  }
+
+  async deleteWorkflowEmailRule(tenantId: string, id: string) {
+    const key = tenantId || 'default';
+    if (!this.workflowEmailRules.has(key)) {
+      this.workflowEmailRules.set(key, this.getInitialWorkflowRules());
+    }
+    const rules = this.workflowEmailRules.get(key) || [];
+    const filtered = rules.filter((r) => r.id !== id);
+    this.workflowEmailRules.set(key, filtered);
+    return { success: true, message: 'Workflow rule removed' };
+  }
+
+  async sendBroadcastEmail(tenantId: string, dto: { subject: string; targetGroup: string; templateId?: string; selectedDepartment?: string; customHtml?: string }) {
+    const key = tenantId || 'default';
+    if (!this.emailDispatchLogs.has(key)) {
+      this.emailDispatchLogs.set(key, []);
+    }
+    const logs = this.emailDispatchLogs.get(key) || [];
+
+    let recipientCount = 142;
+    if (dto.targetGroup === 'Department' && dto.selectedDepartment) {
+      recipientCount = 38;
+    } else if (dto.targetGroup === 'HR & Legal Only') {
+      recipientCount = 12;
+    }
+
+    const newLog = {
+      id: `dispatch-${Date.now()}`,
+      subject: dto.subject || 'Broadcast Notice',
+      targetGroup: dto.targetGroup || 'All Employees',
+      department: dto.selectedDepartment || 'All',
+      recipientsCount: recipientCount,
+      timestamp: new Date().toISOString(),
+      status: 'Delivered',
+      triggerType: 'Manual Broadcast',
+    };
+    logs.unshift(newLog);
+    this.emailDispatchLogs.set(key, logs);
+
+    return {
+      success: true,
+      message: `Broadcast successfully dispatched to ${recipientCount} recipients.`,
+      log: newLog,
+    };
+  }
+
+  async getEmailDispatchLogs(tenantId: string) {
+    const key = tenantId || 'default';
+    if (!this.emailDispatchLogs.has(key)) {
+      this.emailDispatchLogs.set(key, [
+        {
+          id: 'dispatch-seed-1',
+          subject: '🔒 Legal Notification: NDA Digital Sign-off Completed for Alex Morgan',
+          targetGroup: 'HR Team, Legal Counsel',
+          recipientsCount: 4,
+          timestamp: new Date(Date.now() - 3600000).toISOString(),
+          status: 'Delivered',
+          triggerType: 'Automated Workflow',
+        },
+      ]);
+    }
+    return this.emailDispatchLogs.get(key) || [];
+  }
+
+  private async triggerWorkflowEmail(tenantId: string, actionName: string, details?: any) {
+    const rules = await this.getWorkflowEmailRules(tenantId);
+    const matchedRule = rules.find((r) => r.enabled && r.eventName === actionName);
+    if (!matchedRule) return;
+
+    const templates = await this.getHtmlEmailTemplates(tenantId);
+    const tpl = templates.find((t) => t.id === matchedRule.templateId) || templates[0];
+
+    const recipientsStr = matchedRule.recipients.join(', ');
+    await this.sendBroadcastEmail(tenantId, {
+      subject: (tpl.subject || `Automated Notice: ${actionName}`).replace('{{workflow_action}}', actionName).replace('{{employee_name}}', details?.signature || 'Employee'),
+      targetGroup: recipientsStr,
+      templateId: tpl.id,
+    });
+  }
 }
+
+

@@ -10,6 +10,18 @@ export const PermissionRegistry = {
   AUDIT_LOGS: {
     READ: 'audit_logs:read',
   },
+  EMAIL: {
+    TEMPLATES: 'email.templates',
+    WORKFLOWS: 'email.workflows',
+    BROADCAST: 'email.broadcast',
+    MANAGE: 'email.manage',
+  },
+  DOCUMENTS: {
+    VIEW: 'documents.view',
+    UPLOAD: 'documents.upload',
+    MANAGE: 'documents.manage',
+    GROUPS_MANAGE: 'documents.groups.manage',
+  },
 };
 
 export type SystemPermission =
@@ -17,4 +29,12 @@ export type SystemPermission =
   | 'users:write'
   | 'roles:read'
   | 'roles:write'
-  | 'audit_logs:read';
+  | 'audit_logs:read'
+  | 'email.templates'
+  | 'email.workflows'
+  | 'email.broadcast'
+  | 'email.manage'
+  | 'documents.view'
+  | 'documents.upload'
+  | 'documents.manage'
+  | 'documents.groups.manage';

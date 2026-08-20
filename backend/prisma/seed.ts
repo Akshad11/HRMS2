@@ -45,6 +45,10 @@ async function main() {
     { name: 'Export Audit Logs', code: 'audit.export', description: 'Export audit logs' },
     { name: 'Read Telemetry', code: 'monitoring.read', description: 'View CPU/RAM diagnostics telemetry' },
     { name: 'Assign Employee Leaves', code: 'leave.assign', description: 'Assign leave types (e.g. Sick Leave) to employees and set total allowed days' },
+    { name: 'View Documents', code: 'documents.view', description: 'View assigned, public, and uploaded documents in Employee Document tab' },
+    { name: 'Upload Documents', code: 'documents.upload', description: 'Upload policy, legal, and compliance documents with audience targeting' },
+    { name: 'Manage Documents', code: 'documents.manage', description: 'Manage, edit, archive, and assign document categories & target visibility' },
+    { name: 'Manage Document Groups', code: 'documents.groups.manage', description: 'Create, update, and manage pre-created document target groups' },
   ];
 
   const permissionsList = [];
@@ -80,7 +84,29 @@ async function main() {
     },
   });
 
-  for (const role of [superAdminRole, adminRole]) {
+  const hrRole = await prisma.role.upsert({
+    where: { code: 'hr_manager' },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      name: 'HR Manager',
+      code: 'hr_manager',
+      description: 'Human Resources administration and document management',
+    },
+  });
+
+  const legalRole = await prisma.role.upsert({
+    where: { code: 'legal_manager' },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      name: 'Legal Manager',
+      code: 'legal_manager',
+      description: 'Legal compliance, contracts, NDA policies, and document vault management',
+    },
+  });
+
+  for (const role of [superAdminRole, adminRole, hrRole, legalRole]) {
     for (const perm of permissionsList) {
       await prisma.rolePermission.upsert({
         where: { roleId_permissionId: { roleId: role.id, permissionId: perm.id } },

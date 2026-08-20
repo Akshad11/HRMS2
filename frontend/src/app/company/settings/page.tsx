@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { CompanyApiService, TenantBranding, PayrollConfig } from '@/services/CompanyApiService';
+import { CompanyApiService, TenantBranding, PayrollConfig, SmtpConfig } from '@/services/CompanyApiService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,12 @@ import {
   ListOrdered,
   Copy,
   Check,
+  Mail,
+  Send,
+  Server,
+  Eye,
+  EyeOff,
+  AlertCircle,
 } from 'lucide-react';
 
 const PRESET_CURRENCIES = [
@@ -100,7 +106,7 @@ const SAMPLE_DEPARTMENTS = [
 
 export default function CompanySettingsPage() {
   const addToast = useNotificationStore((state) => state.addToast);
-  const [activeTab, setActiveTab] = useState<'id-builder' | 'general' | 'payroll'>('id-builder');
+  const [activeTab, setActiveTab] = useState<'id-builder' | 'general' | 'payroll' | 'smtp'>('id-builder');
   const [isSaving, setIsSaving] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
@@ -123,6 +129,21 @@ export default function CompanySettingsPage() {
     taxSlabType: 'New Regime',
   });
 
+  const [smtpConfig, setSmtpConfig] = useState<SmtpConfig>({
+    host: 'smtp.gmail.com',
+    port: 587,
+    username: '',
+    password: '',
+    encryption: 'TLS',
+    fromEmail: 'no-reply@company.com',
+    fromName: 'Acme HR System',
+    isVerified: false,
+  });
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [testEmailRecipient, setTestEmailRecipient] = useState('');
+  const [isTestingSmtp, setIsTestingSmtp] = useState(false);
+
   useEffect(() => {
     CompanyApiService.getTenantBranding().then((data) => {
       if (data) {
@@ -136,6 +157,9 @@ export default function CompanySettingsPage() {
     }).catch(console.error);
 
     CompanyApiService.getPayrollConfig().then(setPayrollConfig).catch(console.error);
+    CompanyApiService.getSmtpConfig().then((data) => {
+      if (data) setSmtpConfig(data);
+    }).catch(console.error);
   }, []);
 
   const handleCurrencySelect = (code: string) => {
@@ -182,6 +206,45 @@ export default function CompanySettingsPage() {
     setTimeout(() => setCopiedIndex(null), 2000);
   };
 
+  const handleTestSmtp = async () => {
+    if (!testEmailRecipient) {
+      addToast({
+        type: 'error',
+        title: 'Recipient Email Required',
+        message: 'Please enter a target recipient email address to send the SMTP test email.',
+      });
+      return;
+    }
+    setIsTestingSmtp(true);
+    try {
+      const res = await CompanyApiService.testSmtpConnection({
+        testEmail: testEmailRecipient,
+        host: smtpConfig.host,
+        port: Number(smtpConfig.port),
+        username: smtpConfig.username,
+        password: smtpConfig.password,
+        encryption: smtpConfig.encryption,
+        fromEmail: smtpConfig.fromEmail,
+        fromName: smtpConfig.fromName,
+      });
+      setSmtpConfig((prev) => ({ ...prev, isVerified: true }));
+      addToast({
+        type: 'success',
+        title: 'SMTP Connection Verified!',
+        message: res.message || `Test email successfully sent to ${testEmailRecipient}`,
+      });
+    } catch (err: any) {
+      setSmtpConfig((prev) => ({ ...prev, isVerified: false }));
+      addToast({
+        type: 'error',
+        title: 'SMTP Connection Failed',
+        message: err.response?.data?.message || err.message || 'Could not establish connection with SMTP server.',
+      });
+    } finally {
+      setIsTestingSmtp(false);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
@@ -189,11 +252,12 @@ export default function CompanySettingsPage() {
       await Promise.all([
         CompanyApiService.updateTenantBranding(branding),
         CompanyApiService.updatePayrollConfig(payrollConfig),
+        CompanyApiService.updateSmtpConfig(smtpConfig),
       ]);
       addToast({
         type: 'success',
         title: 'Settings Saved Successfully',
-        message: 'Employee ID builder pattern, company identity, and payroll configurations updated.',
+        message: 'Employee ID pattern, corporate branding, SMTP mail server credentials, and payroll configs updated.',
       });
     } catch (err: any) {
       addToast({
@@ -255,6 +319,28 @@ export default function CompanySettingsPage() {
         >
           <DollarSign className="h-4 w-4" />
           <span>Payroll & Tax Policies</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('smtp')}
+          className={`flex items-center gap-2.5 px-4 py-2.5 text-xs font-bold rounded-xl transition-all ${
+            activeTab === 'smtp'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
+              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+          }`}
+        >
+          <Mail className="h-4 w-4" />
+          <span>SMTP Credentials</span>
+          {smtpConfig.isVerified ? (
+            <Badge className="bg-emerald-500/20 text-emerald-300 border-none text-[10px] px-1.5 py-0">
+              Verified
+            </Badge>
+          ) : (
+            <Badge className="bg-amber-500/20 text-amber-300 border-none text-[10px] px-1.5 py-0">
+              Untested
+            </Badge>
+          )}
         </button>
       </div>
 
@@ -699,6 +785,182 @@ export default function CompanySettingsPage() {
                   onChange={(e) => setPayrollConfig({ ...payrollConfig, esiEnabled: e.target.checked })}
                   className="h-4 w-4 rounded border-border text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                 />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: SMTP CREDENTIALS & MAIL SERVER */}
+        {activeTab === 'smtp' && (
+          <div className="space-y-6 max-w-4xl">
+            <div className="bg-card border border-border rounded-2xl p-6 space-y-6 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-border">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                    <Server className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                      <span>Corporate SMTP Server Credentials</span>
+                      {smtpConfig.isVerified ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                          <CheckCircle2 className="h-3 w-3" /> Verified Connection
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
+                          <AlertCircle className="h-3 w-3" /> Untested / Unverified
+                        </span>
+                      )}
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Configure your company mail server (Google Workspace, Office 365, Amazon SES, SendGrid, or Custom SMTP) to deliver automated email notifications and HR updates.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                {/* Host */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    SMTP Host / Server Domain *
+                  </label>
+                  <Input
+                    value={smtpConfig.host || ''}
+                    onChange={(e) => setSmtpConfig({ ...smtpConfig, host: e.target.value })}
+                    placeholder="e.g. smtp.gmail.com or mail.company.com"
+                    required
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+
+                {/* Port */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    Port Number *
+                  </label>
+                  <Input
+                    type="number"
+                    value={smtpConfig.port || 587}
+                    onChange={(e) => setSmtpConfig({ ...smtpConfig, port: Number(e.target.value) || 587 })}
+                    placeholder="587"
+                    required
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+
+                {/* Encryption */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    Security Encryption Protocol
+                  </label>
+                  <select
+                    value={smtpConfig.encryption || 'TLS'}
+                    onChange={(e) => setSmtpConfig({ ...smtpConfig, encryption: e.target.value as any })}
+                    className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs text-foreground font-medium focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="TLS">TLS / STARTTLS (Recommended - Port 587)</option>
+                    <option value="SSL">SSL Direct (Port 465)</option>
+                    <option value="NONE">None / Plain Text (Internal Relay - Port 25)</option>
+                  </select>
+                </div>
+
+                {/* Username */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    SMTP Account Username / Email
+                  </label>
+                  <Input
+                    value={smtpConfig.username || ''}
+                    onChange={(e) => setSmtpConfig({ ...smtpConfig, username: e.target.value })}
+                    placeholder="e.g. notifications@company.com"
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+
+                {/* Password */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    SMTP Account Password / App Secret Token
+                  </label>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? 'text' : 'password'}
+                      value={smtpConfig.password || ''}
+                      onChange={(e) => setSmtpConfig({ ...smtpConfig, password: e.target.value })}
+                      placeholder="••••••••••••••••"
+                      className="h-10 text-xs font-mono pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* From Sender Email */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    Sender From Email Address *
+                  </label>
+                  <Input
+                    type="email"
+                    value={smtpConfig.fromEmail || ''}
+                    onChange={(e) => setSmtpConfig({ ...smtpConfig, fromEmail: e.target.value })}
+                    placeholder="e.g. no-reply@company.com"
+                    required
+                    className="h-10 text-xs font-mono"
+                  />
+                </div>
+
+                {/* From Sender Name */}
+                <div className="space-y-1.5 md:col-span-2">
+                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                    Sender Display Name *
+                  </label>
+                  <Input
+                    value={smtpConfig.fromName || ''}
+                    onChange={(e) => setSmtpConfig({ ...smtpConfig, fromName: e.target.value })}
+                    placeholder="e.g. Acme Corporate HR System"
+                    required
+                    className="h-10 text-xs font-medium"
+                  />
+                </div>
+              </div>
+
+              {/* Test Connection Box */}
+              <div className="pt-6 border-t border-border space-y-4">
+                <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Send className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="text-xs font-bold text-foreground">Test Live SMTP Server Connection</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Send a test email to verify credentials, socket connection, and TLS handshake with your mail server.
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row items-center gap-3">
+                    <Input
+                      type="email"
+                      value={testEmailRecipient}
+                      onChange={(e) => setTestEmailRecipient(e.target.value)}
+                      placeholder="Enter recipient email (e.g. admin@company.com)"
+                      className="h-10 text-xs bg-card"
+                    />
+                    <Button
+                      type="button"
+                      onClick={handleTestSmtp}
+                      disabled={isTestingSmtp}
+                      className="w-full sm:w-auto h-10 px-5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 shrink-0 shadow-sm"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {isTestingSmtp ? 'Testing Mail Server...' : 'Send Test Email'}
+                    </Button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

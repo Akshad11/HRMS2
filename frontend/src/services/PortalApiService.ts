@@ -135,8 +135,72 @@ export class PortalApiService {
     return response.data;
   }
 
-  static async getMyDocuments(): Promise<any[]> {
-    const response = await apiClient.get<any[]>('/portal/documents');
+  static async getMyDocuments(params?: {
+    category?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{ data: any[]; meta?: any } | any[]> {
+    const query = new URLSearchParams();
+    if (params?.category) query.append('category', params.category);
+    if (params?.search) query.append('search', params.search);
+    if (params?.page) query.append('page', params.page.toString());
+    if (params?.limit) query.append('limit', params.limit.toString());
+    const queryString = query.toString();
+    const response = await apiClient.get<any>(`/portal/documents${queryString ? `?${queryString}` : ''}`);
+    return response.data;
+  }
+
+  static async createDocument(payload: {
+    title: string;
+    description?: string;
+    category?: string;
+    fileUrl?: string;
+    fileSize?: string;
+    visibilityScope?: 'ALL' | 'TARGETED';
+    status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+    targetEmployeeIds?: string[];
+    targetGroupIds?: string[];
+    targetDepartmentIds?: string[];
+  }): Promise<any> {
+    const response = await apiClient.post('/portal/documents', payload);
+    return response.data;
+  }
+
+  static async deleteDocument(id: string): Promise<any> {
+    const response = await apiClient.delete(`/portal/documents/${id}`);
+    return response.data;
+  }
+
+  static async downloadDocument(id: string): Promise<{ downloadUrl: string; title: string; fileSize: string }> {
+    const response = await apiClient.get<{ downloadUrl: string; title: string; fileSize: string }>(`/portal/documents/${id}/download`);
+    return response.data;
+  }
+
+  static async getDocumentGroups(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/documents/groups');
+    return response.data;
+  }
+
+  static async createDocumentGroup(payload: {
+    name: string;
+    description?: string;
+    employeeIds?: string[];
+  }): Promise<any> {
+    const response = await apiClient.post('/portal/documents/groups', payload);
+    return response.data;
+  }
+
+  static async updateDocumentGroup(
+    id: string,
+    payload: { name?: string; description?: string; employeeIds?: string[] },
+  ): Promise<any> {
+    const response = await apiClient.put(`/portal/documents/groups/${id}`, payload);
+    return response.data;
+  }
+
+  static async archiveDocumentGroup(id: string): Promise<any> {
+    const response = await apiClient.delete(`/portal/documents/groups/${id}`);
     return response.data;
   }
 
@@ -242,6 +306,93 @@ export class PortalApiService {
 
   static async executeKillSwitch(email: string): Promise<any> {
     const response = await apiClient.post('/portal/it/sso/kill-switch', { email });
+    return response.data;
+  }
+
+  // ─── Legal Operations & Document Vault ─────────────────────────────────────
+  static async getLegalOverview(): Promise<any> {
+    const response = await apiClient.get('/portal/legal/overview');
+    return response.data;
+  }
+
+  static async getLegalVault(category?: string, search?: string): Promise<any[]> {
+    const response = await apiClient.get('/portal/legal/vault', { params: { category, search } });
+    return response.data;
+  }
+
+  static async addLegalVaultDocument(dto: any): Promise<any> {
+    const response = await apiClient.post('/portal/legal/vault', dto);
+    return response.data;
+  }
+
+  static async deleteLegalVaultDocument(id: string): Promise<any> {
+    const response = await apiClient.delete(`/portal/legal/vault/${id}`);
+    return response.data;
+  }
+
+  static async getLegalTemplates(): Promise<any[]> {
+    const response = await apiClient.get('/portal/legal/templates');
+    return response.data;
+  }
+
+  static async saveLegalTemplate(dto: any): Promise<any> {
+    const response = await apiClient.post('/portal/legal/templates', dto);
+    return response.data;
+  }
+
+  static async deleteLegalTemplate(id: string): Promise<any> {
+    const response = await apiClient.delete(`/portal/legal/templates/${id}`);
+    return response.data;
+  }
+
+  static async generateDocumentFromTemplate(templateId: string, customData: any): Promise<any> {
+    const response = await apiClient.post(`/portal/legal/templates/${templateId}/generate`, customData);
+    return response.data;
+  }
+
+  static async executeLegalWorkflow(actionName: string, details?: any): Promise<any> {
+    const response = await apiClient.post('/portal/legal/workflows/execute', { actionName, details });
+    return response.data;
+  }
+
+  // ─── Email Automation & HTML Email Builder ─────────────────────────────────
+  static async getHtmlEmailTemplates(): Promise<any[]> {
+    const response = await apiClient.get('/portal/email/templates');
+    return response.data;
+  }
+
+  static async saveHtmlEmailTemplate(dto: any): Promise<any> {
+    const response = await apiClient.post('/portal/email/templates', dto);
+    return response.data;
+  }
+
+  static async deleteHtmlEmailTemplate(id: string): Promise<any> {
+    const response = await apiClient.delete(`/portal/email/templates/${id}`);
+    return response.data;
+  }
+
+  static async getWorkflowEmailRules(): Promise<any[]> {
+    const response = await apiClient.get('/portal/email/workflows');
+    return response.data;
+  }
+
+  static async saveWorkflowEmailRule(dto: any): Promise<any> {
+    const response = await apiClient.post('/portal/email/workflows', dto);
+    return response.data;
+  }
+
+  static async deleteWorkflowEmailRule(id: string): Promise<any> {
+    const response = await apiClient.delete(`/portal/email/workflows/${id}`);
+    return response.data;
+  }
+
+  static async sendBroadcastEmail(dto: any): Promise<any> {
+    const response = await apiClient.post('/portal/email/broadcast', dto);
+    return response.data;
+  }
+
+  static async getEmailDispatchLogs(): Promise<any[]> {
+    const response = await apiClient.get('/portal/email/logs');
     return response.data;
   }
 }

@@ -661,4 +661,98 @@ export class CompanyController {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.companyService.regularizeAttendance(tenantId, id, body);
   }
+
+  // ─── SMTP Credentials & Email Settings ─────────────────────────────────────
+  @Get('smtp')
+  async getSmtpConfig(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getSmtpConfig(tenantId);
+  }
+
+  @Put('smtp')
+  async updateSmtpConfig(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateSmtpConfig(tenantId, body);
+  }
+
+  @Post('smtp/test')
+  async testSmtpConnection(
+    @CurrentUser() user: any,
+    @Body() body: { testEmail: string; host?: string; port?: number; username?: string; password?: string; encryption?: string; fromEmail?: string; fromName?: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.testSmtpConnection(tenantId, body);
+  }
+
+  // ─── Email Templates & Management ──────────────────────────────────────────
+  @Get('email-templates')
+  async getEmailTemplates(
+    @CurrentUser() user: any,
+    @Query('category') category?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getEmailTemplates(tenantId, category);
+  }
+
+  @Get('email-templates/:id')
+  async getEmailTemplateById(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getEmailTemplateById(tenantId, id);
+  }
+
+  @Post('email-templates')
+  async createEmailTemplate(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createEmailTemplate(tenantId, body);
+  }
+
+  @Put('email-templates/:id')
+  async updateEmailTemplate(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateEmailTemplate(tenantId, id, body);
+  }
+
+  @Delete('email-templates/:id')
+  async deleteEmailTemplate(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.deleteEmailTemplate(tenantId, id);
+  }
+
+  @Post('email-templates/:id/test')
+  async sendTestTemplateEmail(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { recipientEmail: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.sendTestTemplateEmail(tenantId, id, body);
+  }
 }
+

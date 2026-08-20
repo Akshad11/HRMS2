@@ -19,6 +19,7 @@ import {
   UserCheck,
   Target,
   Award,
+  Mail,
   Package,
   FileText,
   HelpCircle,
@@ -88,6 +89,7 @@ const companyNavGroups: NavGroup[] = [
       { name: 'Onboarding', href: '/company/onboarding', icon: UserCheck },
       { name: 'Performance & OKRs', href: '/company/performance', icon: Target },
       { name: 'Training & Skill', href: '/company/training', icon: Award },
+      { name: 'Email Templates', href: '/company/email-templates', icon: Mail },
     ],
   },
   {

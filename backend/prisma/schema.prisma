@@ -41,6 +41,10 @@ model Tenant {
   tenantBrandings   TenantBranding[]
   announcements     Announcement[]
   timesheets        Timesheet[]
+  smtpConfigs       SmtpConfig[]
+  emailTemplates    EmailTemplate[]
+
+  documentGroups DocumentGroup[]
 
   @@index([slug])
   @@map("tenants")
@@ -63,6 +67,7 @@ model User {
   tenant             Tenant?   @relation(fields: [tenantId], references: [id])
   userRoles          UserRole[]
   employee           Employee?
+  uploadedDocuments  Document[] @relation("DocumentUploader")
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -235,6 +240,7 @@ model Employee {
   documents          Document[]
   performanceReviews PerformanceReview[]
   timesheets         Timesheet[]
+  documentGroupMemberships DocumentGroupMember[]
 
   @@index([tenantId])
   @@map("employees")
@@ -370,21 +376,77 @@ model Asset {
 }
 
 model Document {
-  id         String   @id @default(uuid()) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  title      String
-  category   String   // Policy, Handbook, Contract, Compliance
-  fileUrl    String   @map("file_url")
-  fileSize   String   @default("1.2 MB") @map("file_size")
-  employeeId String?  @map("employee_id") @db.Uuid
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  title           String
+  description     String?
+  category        String           @default("POLICY") // POLICY, HANDBOOK, LEGAL, COMPLIANCE, CUSTOM
+  fileUrl         String           @map("file_url")
+  fileSize        String           @default("1.2 MB") @map("file_size")
+  visibilityScope String           @default("ALL") @map("visibility_scope") // ALL, TARGETED
+  status          String           @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  uploadedById    String?          @map("uploaded_by_id") @db.Uuid
+  employeeId      String?          @map("employee_id") @db.Uuid
+  publishedAt     DateTime?        @default(now()) @map("published_at")
+  expiresAt       DateTime?        @map("expires_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  deletedAt       DateTime?        @map("deleted_at")
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  employee Employee? @relation(fields: [employeeId], references: [id])
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee   Employee?        @relation(fields: [employeeId], references: [id])
+  uploadedBy User?            @relation("DocumentUploader", fields: [uploadedById], references: [id])
+  targets    DocumentTarget[]
 
   @@index([tenantId])
+  @@index([visibilityScope])
+  @@index([status])
   @@map("documents")
+}
+
+model DocumentGroup {
+  id          String                @id @default(uuid()) @db.Uuid
+  tenantId    String                @map("tenant_id") @db.Uuid
+  name        String
+  description String?
+  status      String                @default("ACTIVE") // ACTIVE, ARCHIVED
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+  deletedAt   DateTime?             @map("deleted_at")
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members     DocumentGroupMember[]
+
+  @@index([tenantId])
+  @@map("document_groups")
+}
+
+model DocumentGroupMember {
+  groupId    String        @map("group_id") @db.Uuid
+  employeeId String        @map("employee_id") @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  group      DocumentGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  employee   Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, employeeId])
+  @@unique([groupId, employeeId])
+  @@map("document_group_members")
+}
+
+model DocumentTarget {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  targetType String   @map("target_type") // EMPLOYEE, GROUP, DEPARTMENT
+  targetId   String   @map("target_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, targetType, targetId])
+  @@index([documentId])
+  @@index([targetType, targetId])
+  @@map("document_targets")
 }
 
 model JobOpening {
@@ -494,3 +556,44 @@ model Timesheet {
   @@index([tenantId, date])
   @@map("timesheets")
 }
+
+model SmtpConfig {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @unique @map("tenant_id") @db.Uuid
+  host       String   @default("smtp.gmail.com")
+  port       Int      @default(587)
+  username   String   @default("")
+  password   String   @default("")
+  encryption String   @default("TLS") // TLS, SSL, NONE
+  fromEmail  String   @default("no-reply@company.com") @map("from_email")
+  fromName   String   @default("Acme HR System") @map("from_name")
+  isVerified Boolean  @default(false) @map("is_verified")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("smtp_configs")
+}
+
+model EmailTemplate {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  name         String
+  code         String   // ONBOARDING_WELCOME, LEAVE_APPROVED, LEAVE_REJECTED, INTERVIEW_INVITATION, OFFER_LETTER, PAYSLIP_RELEASE, ANNOUNCEMENT
+  category     String   @default("GENERAL") // ONBOARDING, LEAVE, RECRUITMENT, PAYROLL, GENERAL
+  subject      String
+  body         String   @db.Text
+  placeholders String[] @default([])
+  isSystem     Boolean  @default(false) @map("is_system")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("email_templates")
+}
+

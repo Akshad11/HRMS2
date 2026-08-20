@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { HasPermission } from '@/components/shared/PermissionGuard';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useUserStore } from '@/stores/useUserStore';
@@ -19,6 +20,9 @@ import {
   X,
   RefreshCw,
   ExternalLink,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export interface MultiTenantEmployee extends Employee {
@@ -37,6 +41,7 @@ export const DEFAULT_MOCK_EMPLOYEES: MultiTenantEmployee[] = [];
 
 function EmployeeDirectoryContent() {
   const { hasAnyPermission } = usePermissions();
+  const router = useRouter();
   const user = useUserStore((state) => state.user);
   const addToast = useNotificationStore((state) => state.addToast);
 
@@ -68,6 +73,8 @@ function EmployeeDirectoryContent() {
   const [newLastName, setNewLastName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [newDepartment, setNewDepartment] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
   const [newSalary, setNewSalary] = useState('');
@@ -161,6 +168,7 @@ function EmployeeDirectoryContent() {
           lastName: newLastName.trim(),
           email: newEmail.trim(),
           phone: newPhone.trim() || undefined,
+          password: newPassword.trim() || undefined,
           departmentId: newDepartment || undefined,
           designationId: newDesignation || undefined,
           salary: newSalary ? parseFloat(newSalary) : undefined,
@@ -199,6 +207,8 @@ function EmployeeDirectoryContent() {
       setNewLastName('');
       setNewEmail('');
       setNewPhone('');
+      setNewPassword('');
+      setShowPassword(false);
       setNewDepartment('');
       setNewDesignation('');
       setNewSalary('');
@@ -365,7 +375,11 @@ function EmployeeDirectoryContent() {
                   </tr>
                 ) : (
                   filteredEmployees.map((emp) => (
-                    <tr key={emp.id} className="hover:bg-slate-900/50 transition-colors">
+                    <tr
+                      key={emp.id}
+                      onClick={() => router.push(`/portal/hr/employees/${emp.id}`)}
+                      className="hover:bg-slate-900/50 transition-colors cursor-pointer"
+                    >
                       <td className="p-3.5 pl-4">
                         <Link href={`/portal/hr/employees/${emp.id}`} className="group flex items-center gap-3">
                           <div className="w-8 h-8 rounded-xl bg-indigo-600/20 text-indigo-400 font-extrabold flex items-center justify-center border border-indigo-500/30 shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-all">
@@ -472,6 +486,32 @@ function EmployeeDirectoryContent() {
                       placeholder="+1 (555) 019-2834"
                       className="bg-slate-950 border-slate-800 text-white text-xs"
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Lock className="h-3.5 w-3.5 text-indigo-400" />
+                      Account Password (Portal Login)
+                    </span>
+                    <span className="text-[10px] text-indigo-400 font-normal">Initial login password for employee</span>
+                  </label>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Enter initial portal password (e.g. User@123)"
+                      className="bg-slate-950 border-slate-800 text-white text-xs pr-9 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                    >
+                      {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
                   </div>
                 </div>
 

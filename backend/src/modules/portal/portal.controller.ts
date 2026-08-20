@@ -1,13 +1,17 @@
-import { Controller, Get, Post, Put, Body, Param, Headers, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Headers, Query, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PortalService } from './portal.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { isUuid } from '../../shared/utils/uuid.util';
+import { DocumentAuthorizationService } from './document-authorization.service';
 
 @Controller('portal')
 @UseGuards(JwtAuthGuard)
 export class PortalController {
-  constructor(private readonly portalService: PortalService) {}
+  constructor(
+    private readonly portalService: PortalService,
+    private readonly docAuthService: DocumentAuthorizationService,
+  ) {}
 
   private resolveTenantId(user: any, headerTenantId?: string): string {
     if (user?.tenantId && isUuid(user.tenantId)) return user.tenantId;
@@ -32,6 +36,180 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.updateProfile(user.id, tenantId, dto);
+  }
+
+  // ─── Leave & Attendance ──────────────────────────────────────────────────
+  @Get('leave/my-requests')
+  @Get('leave/requests')
+  async getMyLeaveRequests(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyLeaveRequests(user.id, tenantId);
+  }
+
+  @Post('leave/apply')
+  @Post('leave/requests')
+  async applyLeave(
+    @CurrentUser() user: any,
+    @Body() dto: { leaveType?: string; leaveTypeId?: string; startDate: string; endDate: string; daysCount?: number; reason: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.applyLeave(user.id, tenantId, dto);
+  }
+
+  @Get('leave/allocations')
+  async getMyLeaveAllocations(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyLeaveAllocations(user.id, tenantId);
+  }
+
+  // ─── Documents & Target Audiences ───────────────────────────────────────
+  @Get('documents')
+  async getMyDocuments(
+    @CurrentUser() user: any,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('category') category?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyDocuments(user.id, tenantId, {
+      page,
+      limit,
+      category,
+      status,
+      search,
+      sortBy,
+      sortOrder,
+    });
+  }
+
+  @Get('documents/groups')
+  async getDocumentGroups(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getDocumentGroups(tenantId);
+  }
+
+  @Post('documents/groups')
+  async createDocumentGroup(
+    @CurrentUser() user: any,
+    @Body() dto: { name: string; description?: string; employeeIds?: string[] },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.createDocumentGroup(user.id, tenantId, dto);
+  }
+
+  @Put('documents/groups/:id')
+  async updateDocumentGroup(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() dto: { name?: string; description?: string; employeeIds?: string[] },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.updateDocumentGroup(user.id, tenantId, id, dto);
+  }
+
+  @Delete('documents/groups/:id')
+  async archiveDocumentGroup(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.archiveDocumentGroup(user.id, tenantId, id);
+  }
+
+  @Get('documents/:id')
+  async getDocumentById(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    if (!isUuid(id)) {
+      throw new BadRequestException('Document not found or unavailable');
+    }
+    const canView = await this.docAuthService.canViewDocument(user, id, tenantId);
+    if (!canView) {
+      throw new BadRequestException('Document not found or unavailable');
+    }
+    return this.portalService.getDocumentById(user.id, tenantId, id);
+  }
+
+  @Get('documents/:id/download')
+  async downloadDocument(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    if (!isUuid(id)) {
+      throw new BadRequestException('Document not found or unavailable');
+    }
+    const canDownload = await this.docAuthService.canDownloadDocument(user, id, tenantId);
+    if (!canDownload) {
+      throw new BadRequestException('Document not found or unavailable');
+    }
+    const doc = await this.portalService.getDocumentById(user.id, tenantId, id);
+    return {
+      downloadUrl: doc.fileUrl,
+      title: doc.title,
+      fileSize: doc.fileSize,
+    };
+  }
+
+  @Post('documents')
+  async createDocument(
+    @CurrentUser() user: any,
+    @Body()
+    dto: {
+      title: string;
+      description?: string;
+      category?: string;
+      fileUrl?: string;
+      fileSize?: string;
+      visibilityScope?: 'ALL' | 'TARGETED';
+      status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+      targetEmployeeIds?: string[];
+      targetGroupIds?: string[];
+      targetDepartmentIds?: string[];
+    },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.createDocument(user.id, tenantId, dto);
+  }
+
+  @Delete('documents/:id')
+  async deleteDocument(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    if (!isUuid(id)) {
+      throw new BadRequestException('Document not found or access denied');
+    }
+    const canDelete = await this.docAuthService.canDeleteDocument(user, id, tenantId);
+    if (!canDelete) {
+      throw new BadRequestException('Document not found or access denied');
+    }
+    return this.portalService.deleteDocument(user.id, tenantId, id);
   }
 
   @Get('dashboard')
@@ -91,43 +269,6 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.getAttendanceHistory(user.id, tenantId);
-  }
-
-  @Post('leave/apply')
-  async applyLeave(
-    @CurrentUser() user: any,
-    @Body() body: any,
-    @Headers('x-tenant-id') headerTenantId?: string,
-  ) {
-    const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.applyLeave(user.id, tenantId, body);
-  }
-
-  @Get('leave/my-requests')
-  async getMyLeaveRequests(
-    @CurrentUser() user: any,
-    @Headers('x-tenant-id') headerTenantId?: string,
-  ) {
-    const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.getMyLeaveRequests(user.id, tenantId);
-  }
-
-  @Get('leave/allocations')
-  async getMyLeaveAllocations(
-    @CurrentUser() user: any,
-    @Headers('x-tenant-id') headerTenantId?: string,
-  ) {
-    const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.getMyLeaveAllocations(user.id, tenantId);
-  }
-
-  @Get('documents')
-  async getMyDocuments(
-    @CurrentUser() user: any,
-    @Headers('x-tenant-id') headerTenantId?: string,
-  ) {
-    const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.getMyDocuments(user.id, tenantId);
   }
 
   @Get('assets')
@@ -330,5 +471,174 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.executeKillSwitch(tenantId, email);
+  }
+
+  // ─── Legal Operations, Document Vault & Template Builder ───────────────────
+  @Get('legal/overview')
+  async getLegalOverview(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getLegalOverview(tenantId);
+  }
+
+  @Get('legal/vault')
+  async getLegalVault(
+    @CurrentUser() user: any,
+    @Query('category') category?: string,
+    @Query('search') search?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getLegalVault(tenantId, category, search);
+  }
+
+  @Post('legal/vault')
+  async addLegalVaultDocument(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.addLegalVaultDocument(tenantId, body);
+  }
+
+  @Delete('legal/vault/:id')
+  async deleteLegalVaultDocument(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.deleteLegalVaultDocument(tenantId, id);
+  }
+
+  @Get('legal/templates')
+  async getLegalTemplates(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getLegalTemplates(tenantId);
+  }
+
+  @Post('legal/templates')
+  async saveLegalTemplate(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.saveLegalTemplate(tenantId, body);
+  }
+
+  @Delete('legal/templates/:id')
+  async deleteLegalTemplate(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.deleteLegalTemplate(tenantId, id);
+  }
+
+  @Post('legal/templates/:id/generate')
+  async generateDocumentFromTemplate(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.generateDocumentFromTemplate(tenantId, id, body);
+  }
+
+  @Post('legal/workflows/execute')
+  async executeLegalWorkflow(
+    @CurrentUser() user: any,
+    @Body() body: { actionName: string; details?: any },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.executeLegalWorkflow(tenantId, body);
+  }
+
+  // ─── Email Automation & HTML Email Builder ─────────────────────────────────
+  @Get('email/templates')
+  async getHtmlEmailTemplates(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getHtmlEmailTemplates(tenantId);
+  }
+
+  @Post('email/templates')
+  async saveHtmlEmailTemplate(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.saveHtmlEmailTemplate(tenantId, body);
+  }
+
+  @Delete('email/templates/:id')
+  async deleteHtmlEmailTemplate(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.deleteHtmlEmailTemplate(tenantId, id);
+  }
+
+  @Get('email/workflows')
+  async getWorkflowEmailRules(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getWorkflowEmailRules(tenantId);
+  }
+
+  @Post('email/workflows')
+  async saveWorkflowEmailRule(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.saveWorkflowEmailRule(tenantId, body);
+  }
+
+  @Delete('email/workflows/:id')
+  async deleteWorkflowEmailRule(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.deleteWorkflowEmailRule(tenantId, id);
+  }
+
+  @Post('email/broadcast')
+  async sendBroadcastEmail(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.sendBroadcastEmail(tenantId, body);
+  }
+
+  @Get('email/logs')
+  async getEmailDispatchLogs(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getEmailDispatchLogs(tenantId);
   }
 }

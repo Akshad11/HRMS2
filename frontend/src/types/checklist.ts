@@ -36,6 +36,7 @@ export interface OnboardingCandidate {
   lastName: string;
   email: string;
   phone?: string;
+  password?: string;
   departmentId?: string;
   departmentName?: string;
   designationId?: string;
