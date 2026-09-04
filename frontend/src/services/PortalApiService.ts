@@ -28,10 +28,23 @@ export interface PortalProfile {
 
 export interface PortalDashboard {
   attendance: {
+    id?: string;
+    date?: string;
+    isOvernight?: boolean;
     clockedIn: boolean;
+    currentStatus?: 'CLOCKED_IN' | 'ON_BREAK' | 'CLOCKED_OUT';
     checkIn?: string;
     checkOut?: string;
     status: string;
+    shiftName?: string;
+    shiftHours?: string;
+    breakDuration?: number;
+    lunchBreakTime?: string;
+    sessions?: any[];
+    breaks?: any[];
+    totalWorkMinutes?: number;
+    totalBreakMinutes?: number;
+    netWorkMinutes?: number;
   };
   leaveBalance: {
     casual: number;

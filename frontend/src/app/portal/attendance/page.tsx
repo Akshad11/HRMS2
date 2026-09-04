@@ -177,6 +177,11 @@ export default function AttendancePage() {
                 >
                   {currentStatus === 'CLOCKED_IN' ? '● CLOCKED IN' : currentStatus === 'ON_BREAK' ? '☕ ON BREAK' : '○ CLOCKED OUT'}
                 </span>
+                {dashboard?.attendance?.isOvernight && (
+                  <span className="px-3 py-1 rounded-full text-xs font-bold font-mono border bg-purple-500/20 text-purple-300 border-purple-500/30 flex items-center gap-1.5 shadow-sm animate-pulse">
+                    <span>🌙</span> OVERNIGHT SHIFT ({dashboard.attendance.date})
+                  </span>
+                )}
               </div>
               <div className="text-xs text-slate-400 mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                 <span>Shift Schedule: <strong className="text-white font-mono">{dashboard?.attendance?.shiftHours || '09:00 AM - 06:00 PM'}</strong> ({dashboard?.attendance?.shiftName || 'General Shift'})</span>
@@ -273,7 +278,10 @@ export default function AttendancePage() {
         {(todaySessions.length > 0 || todayBreaks.length > 0) && (
           <div className="pt-4 border-t border-slate-800 space-y-3">
             <h4 className="text-xs font-bold text-slate-300 flex items-center gap-2">
-              <History className="h-3.5 w-3.5 text-indigo-400" /> Today's Punch Sessions & Break Log
+              <History className="h-3.5 w-3.5 text-indigo-400" />
+              {dashboard?.attendance?.isOvernight
+                ? `Active Overnight Shift Punch Sessions & Break Log (Started ${dashboard.attendance.date})`
+                : "Today's Punch Sessions & Break Log"}
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

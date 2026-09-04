@@ -128,7 +128,14 @@ export default function EmployeeDashboardPage() {
                   <Clock className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Attendance Clock</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-white">Attendance Clock</h3>
+                    {dashboard?.attendance?.isOvernight && (
+                      <span className="text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/30 px-1.5 py-0.5 rounded font-mono font-semibold">
+                        🌙 Overnight
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[11px] text-slate-400">
                     Status:{' '}
                     <span
@@ -146,6 +153,9 @@ export default function EmployeeDashboardPage() {
                         ? 'On Break'
                         : 'Clocked Out'}
                     </span>
+                    {dashboard?.attendance?.isOvernight && (
+                      <span className="text-slate-500 ml-1">({dashboard.attendance.date})</span>
+                    )}
                   </p>
                 </div>
               </div>

@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { Tabs } from '@/components/shared/Tabs';
 import { MetricCard } from '@/components/shared/MetricCard';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
-import { useTenant, useUpdateTenantMutation, useCreateTenantAdminMutation, useAuditLogs } from '@/hooks/queries';
+import { useTenant, useUpdateTenantMutation, useCreateTenantAdminMutation, useResetTenantAdminPasswordMutation, useAuditLogs } from '@/hooks/queries';
 import { Tenant } from '@/services/TenantService';
 import { AuditLog } from '@/services/AuditService';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +27,13 @@ import {
   Ban,
   Cpu,
   Lock,
+  KeyRound,
+  Copy,
+  Check,
+  RefreshCw,
+  Eye,
+  EyeOff,
+  AlertCircle,
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -48,6 +55,7 @@ export default function TenantDetailsPage() {
   const { data: auditLogs = [], isLoading: isLogsLoading } = useAuditLogs();
   const updateTenant = useUpdateTenantMutation();
   const createTenantAdmin = useCreateTenantAdminMutation();
+  const resetTenantAdminPassword = useResetTenantAdminPasswordMutation();
   
   const [activeTab, setActiveTab] = useState('overview');
   const [tenantName, setTenantName] = useState('');
@@ -67,6 +75,109 @@ export default function TenantDetailsPage() {
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [isCreatingAdmin, setIsCreatingAdmin] = useState(false);
+
+  // Forgot / Reset Tenant Admin Password Modal State
+  const [isResetPasswordModalOpen, setIsResetPasswordModalOpen] = useState(false);
+  const [selectedUserForReset, setSelectedUserForReset] = useState<TenantUser | null>(null);
+  const [resetTargetEmail, setResetTargetEmail] = useState('');
+  const [resetPasswordType, setResetPasswordType] = useState<'default' | 'generate' | 'custom'>('default');
+  const [customResetPassword, setCustomResetPassword] = useState('');
+  const [showPasswordText, setShowPasswordText] = useState(false);
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [resetSuccessData, setResetSuccessData] = useState<{ email: string; temporaryPassword: string } | null>(null);
+  const [copiedPassword, setCopiedPassword] = useState(false);
+
+  const handleOpenResetModal = (user?: TenantUser) => {
+    if (user) {
+      setSelectedUserForReset(user);
+      setResetTargetEmail(user.email);
+    } else {
+      const firstAdmin = realUsers.find((u) => u.role.toLowerCase().includes('admin')) || realUsers[0];
+      setSelectedUserForReset(firstAdmin || null);
+      setResetTargetEmail(firstAdmin?.email || '');
+    }
+    setResetPasswordType('default');
+    setCustomResetPassword('');
+    setShowPasswordText(false);
+    setResetSuccessData(null);
+    setCopiedPassword(false);
+    setIsResetPasswordModalOpen(true);
+  };
+
+  const handleGeneratePassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+    let pass = 'Admin@';
+    for (let i = 0; i < 6; i++) {
+      pass += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setCustomResetPassword(pass);
+    setResetPasswordType('generate');
+    setShowPasswordText(true);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenant) return;
+
+    let finalPassword = 'Admin@123';
+    if (resetPasswordType === 'custom') {
+      if (!customResetPassword.trim() || customResetPassword.trim().length < 6) {
+        addToast({
+          type: 'error',
+          title: 'Validation Error',
+          message: 'Custom password must be at least 6 characters.',
+        });
+        return;
+      }
+      finalPassword = customResetPassword.trim();
+    } else if (resetPasswordType === 'generate') {
+      finalPassword = customResetPassword || 'Admin@Secure99!';
+    }
+
+    setIsResettingPassword(true);
+    try {
+      const res = await resetTenantAdminPassword.mutateAsync({
+        tenantId: tenant.id,
+        data: {
+          userId: selectedUserForReset?.id,
+          email: resetTargetEmail.trim() || undefined,
+          password: finalPassword,
+        },
+      });
+
+      setResetSuccessData({
+        email: res.email || resetTargetEmail,
+        temporaryPassword: res.temporaryPassword || finalPassword,
+      });
+
+      addToast({
+        type: 'success',
+        title: 'Password Reset Successful',
+        message: `Temporary password updated for ${res.email || resetTargetEmail}.`,
+      });
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Reset Failed',
+        message: err.response?.data?.message || err.message,
+      });
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
+
+  const handleCopyPassword = () => {
+    if (resetSuccessData?.temporaryPassword) {
+      navigator.clipboard.writeText(resetSuccessData.temporaryPassword);
+      setCopiedPassword(true);
+      setTimeout(() => setCopiedPassword(false), 2000);
+      addToast({
+        type: 'info',
+        title: 'Copied to Clipboard',
+        message: 'Temporary password copied to clipboard.',
+      });
+    }
+  };
 
   const handleCreateAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,7 +320,7 @@ export default function TenantDetailsPage() {
       key: 'email',
       header: 'Email Address',
       cell: (row) => (
-        <span className="text-muted-foreground flex items-center gap-1">
+        <span className="text-muted-foreground flex items-center gap-1 font-mono text-xs">
           <Mail className="h-3.5 w-3.5" />
           {row.email}
         </span>
@@ -218,12 +329,34 @@ export default function TenantDetailsPage() {
     {
       key: 'role',
       header: 'Access Role',
-      cell: (row) => <span className="font-semibold">{row.role}</span>,
+      cell: (row) => (
+        <span className="font-semibold flex items-center gap-1.5 text-xs">
+          {row.role.toLowerCase().includes('admin') ? '👑' : '👤'} {row.role}
+        </span>
+      ),
     },
     {
       key: 'status',
       header: 'Account Status',
       cell: (row) => <Badge variant={row.status === 'Active' ? 'success' : 'secondary'}>{row.status}</Badge>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      cell: (row) => (
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleOpenResetModal(row)}
+            className="h-7 px-2.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-200 dark:border-amber-900/40 flex items-center gap-1.5"
+            title={`Forgot / Reset Password for ${row.email}`}
+          >
+            <KeyRound className="h-3 w-3" />
+            Reset Password
+          </Button>
+        </div>
+      ),
     },
   ];
 
@@ -290,6 +423,15 @@ export default function TenantDetailsPage() {
         description={`Tenant workspace ID: ${tenant.id}`}
         actions={
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => handleOpenResetModal()}
+              className="font-bold border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20 flex items-center gap-1.5"
+            >
+              <KeyRound className="h-4 w-4 text-amber-500" />
+              Forgot / Reset Password
+            </Button>
+
             <Button
               onClick={() => setIsAdminModalOpen(true)}
               className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5"
@@ -713,6 +855,206 @@ export default function TenantDetailsPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Forgot / Reset Tenant Admin Password Modal */}
+      {isResetPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setIsResetPasswordModalOpen(false)} />
+          <div className="relative w-full max-w-md bg-card border border-border shadow-2xl rounded-xl z-10 p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150 text-xs text-foreground">
+            
+            {/* Header */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-1.5 text-foreground">
+                  <KeyRound className="h-4.5 w-4.5 text-amber-500" />
+                  Forgot / Reset Admin Password
+                </h3>
+                <span className="text-[10px] font-mono bg-muted px-2 py-0.5 rounded text-muted-foreground">
+                  {tenant.name}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Provision a new temporary or custom password for a Tenant Administrator or workspace account.
+              </p>
+            </div>
+
+            {resetSuccessData ? (
+              /* Success View */
+              <div className="space-y-4 py-2">
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 space-y-3">
+                  <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    Password Reset Successfully!
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Credentials have been updated for <strong>{resetSuccessData.email}</strong>. Provide the temporary password below to the tenant administrator.
+                  </p>
+                  <div className="flex items-center justify-between bg-card border border-border p-2.5 rounded-lg font-mono text-sm">
+                    <span className="font-bold text-foreground select-all">{resetSuccessData.temporaryPassword}</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={handleCopyPassword}
+                      className="h-7 px-2 text-xs font-semibold gap-1 text-primary hover:text-primary"
+                    >
+                      {copiedPassword ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedPassword ? 'Copied' : 'Copy'}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2 border-t border-border">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="font-bold"
+                    onClick={() => setIsResetPasswordModalOpen(false)}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              /* Form View */
+              <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+                
+                {/* User Selection */}
+                <div className="space-y-1.5">
+                  <label className="font-bold text-muted-foreground uppercase">Target Administrator / User</label>
+                  {realUsers.length > 0 ? (
+                    <select
+                      value={selectedUserForReset?.id || ''}
+                      onChange={(e) => {
+                        const u = realUsers.find((user) => user.id === e.target.value);
+                        setSelectedUserForReset(u || null);
+                        setResetTargetEmail(u?.email || '');
+                      }}
+                      className="w-full text-xs bg-card border border-border rounded-lg p-2.5 text-foreground font-semibold"
+                    >
+                      {realUsers.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.email} ({u.role})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <Input
+                      type="email"
+                      placeholder="admin@tenantdomain.com"
+                      value={resetTargetEmail}
+                      onChange={(e) => setResetTargetEmail(e.target.value)}
+                      required
+                      className="text-sm bg-card border-border"
+                    />
+                  )}
+                </div>
+
+                {/* Password Type Choice */}
+                <div className="space-y-2">
+                  <label className="font-bold text-muted-foreground uppercase block">Password Option</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setResetPasswordType('default')}
+                      className={`p-2.5 rounded-lg border text-left transition-all ${
+                        resetPasswordType === 'default'
+                          ? 'border-primary bg-primary/10 text-foreground font-bold'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted/40'
+                      }`}
+                    >
+                      <div className="font-semibold text-[11px]">Default</div>
+                      <div className="text-[10px] font-mono opacity-80 mt-0.5">Admin@123</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleGeneratePassword();
+                      }}
+                      className={`p-2.5 rounded-lg border text-left transition-all ${
+                        resetPasswordType === 'generate'
+                          ? 'border-primary bg-primary/10 text-foreground font-bold'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted/40'
+                      }`}
+                    >
+                      <div className="font-semibold text-[11px] flex items-center gap-1">
+                        <RefreshCw className="h-3 w-3" /> Auto
+                      </div>
+                      <div className="text-[10px] opacity-80 mt-0.5">Random Secure</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setResetPasswordType('custom')}
+                      className={`p-2.5 rounded-lg border text-left transition-all ${
+                        resetPasswordType === 'custom'
+                          ? 'border-primary bg-primary/10 text-foreground font-bold'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted/40'
+                      }`}
+                    >
+                      <div className="font-semibold text-[11px]">Custom</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">Set Manual</div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Custom/Generated Password Input */}
+                {resetPasswordType !== 'default' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="font-bold text-muted-foreground uppercase">
+                        {resetPasswordType === 'generate' ? 'Generated Temporary Password' : 'Enter Custom Password'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswordText(!showPasswordText)}
+                        className="text-[11px] text-primary hover:underline flex items-center gap-1"
+                      >
+                        {showPasswordText ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                        {showPasswordText ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
+                    <Input
+                      type={showPasswordText ? 'text' : 'password'}
+                      placeholder="Minimum 6 characters"
+                      value={customResetPassword}
+                      onChange={(e) => setCustomResetPassword(e.target.value)}
+                      required
+                      className="text-sm bg-card border-border font-mono"
+                    />
+                  </div>
+                )}
+
+                {/* Security Advisory */}
+                <div className="p-3 rounded-lg bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-300 space-y-1 text-xs">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    Immediate Credential Overwrite
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Once reset, the previous password will immediately stop working. The tenant admin must log in using this new password.
+                  </p>
+                </div>
+
+                {/* Actions */}
+                <div className="flex justify-end gap-3 pt-2 border-t border-border">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setIsResetPasswordModalOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={isResettingPassword || (!selectedUserForReset?.id && !resetTargetEmail.trim())}
+                    className="font-bold bg-amber-600 hover:bg-amber-700 text-white"
+                  >
+                    {isResettingPassword ? 'Resetting...' : 'Reset Password'}
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

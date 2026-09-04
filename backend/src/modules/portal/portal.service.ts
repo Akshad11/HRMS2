@@ -182,9 +182,9 @@ export class PortalService {
     const validEmpId = isUuid(empId) ? empId : null;
     const validTenantId = isUuid(tenantId) ? tenantId : isUuid(profileData.user.tenantId) ? profileData.user.tenantId : null;
 
-    // Today's attendance
+    // Today's attendance or active overnight shift
     const todayAttendance: any = validEmpId
-      ? await (this.db.attendance as any).findFirst({ where: { employeeId: validEmpId, date: todayStr } })
+      ? await this.getActiveOrTodayAttendance(validEmpId, todayStr, new Date())
       : null;
 
     // Leave Balances
@@ -261,6 +261,9 @@ export class PortalService {
     return {
       profile: profileData,
       attendance: {
+        id: todayAttendance?.id || null,
+        date: todayAttendance?.date || todayStr,
+        isOvernight: !!(todayAttendance && todayAttendance.date !== todayStr),
         clockedIn: todayAttendance?.currentStatus === 'CLOCKED_IN' || todayAttendance?.currentStatus === 'ON_BREAK',
         currentStatus: todayAttendance?.currentStatus || (todayAttendance?.checkIn ? 'CLOCKED_OUT' : 'CLOCKED_OUT'),
         checkIn: todayAttendance?.checkIn || null,
@@ -392,6 +395,90 @@ export class PortalService {
     return `${formattedStart} - ${formattedEnd} (${duration} min Lunch Break)`;
   }
 
+  // ─── Overnight & Active Attendance Helpers ────────────────────────────────
+  private async autoCloseStaleAttendance(attendance: any) {
+    try {
+      const existingBreaks: any[] = Array.isArray(attendance.breaks) ? attendance.breaks : [];
+      const updatedBreaks = existingBreaks.map((b: any) => {
+        if (!b.breakEnd) {
+          return {
+            ...b,
+            breakEnd: b.breakStart || 'Auto-closed',
+            durationMinutes: b.durationMinutes || 0,
+          };
+        }
+        return b;
+      });
+
+      const existingSessions: any[] = Array.isArray(attendance.sessions) ? attendance.sessions : [];
+      const updatedSessions = existingSessions.map((s: any) => {
+        if (!s.checkOut) {
+          return {
+            ...s,
+            checkOut: 'Auto-closed (Stale)',
+            durationMinutes: s.durationMinutes || 480,
+          };
+        }
+        return s;
+      });
+
+      const totalWorkMinutes = updatedSessions.reduce((acc: number, s: any) => acc + (s.durationMinutes || 0), 0);
+      const totalBreakMinutes = updatedBreaks.reduce((acc: number, b: any) => acc + (b.durationMinutes || 0), 0);
+
+      await (this.db.attendance as any).update({
+        where: { id: attendance.id },
+        data: {
+          currentStatus: 'CLOCKED_OUT',
+          checkOut: attendance.checkOut || 'Auto-closed',
+          sessions: updatedSessions,
+          breaks: updatedBreaks,
+          totalWorkMinutes,
+          totalBreakMinutes,
+        },
+      });
+    } catch (err: any) {
+      console.warn(`[Auto-Close Stale Attendance] Failed to auto-close attendance ${attendance.id}:`, err?.message || err);
+    }
+  }
+
+  private async getActiveAttendanceRecord(empId: string, referenceDate: Date = new Date()) {
+    const nowMs = referenceDate.getTime();
+    const MAX_ACTIVE_SHIFT_HOURS = 24;
+
+    const activeRecord: any = await (this.db.attendance as any).findFirst({
+      where: {
+        employeeId: empId,
+        currentStatus: { in: ['CLOCKED_IN', 'ON_BREAK'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!activeRecord) return null;
+
+    const sessions: any[] = Array.isArray(activeRecord.sessions) ? activeRecord.sessions : [];
+    const latestSession = sessions[sessions.length - 1];
+    const startIso = latestSession?.checkInIso || activeRecord.createdAt;
+    const startMs = startIso ? new Date(startIso).getTime() : 0;
+
+    if (startMs > 0 && nowMs - startMs <= MAX_ACTIVE_SHIFT_HOURS * 60 * 60 * 1000) {
+      return activeRecord;
+    }
+
+    // Auto-close stale shift older than 24h
+    await this.autoCloseStaleAttendance(activeRecord);
+    return null;
+  }
+
+  async getActiveOrTodayAttendance(empId: string, todayStr: string, referenceDate: Date = new Date()) {
+    const active = await this.getActiveAttendanceRecord(empId, referenceDate);
+    if (active) return active;
+
+    return (this.db.attendance as any).findFirst({
+      where: { employeeId: empId, date: todayStr },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   // ─── Attendance ──────────────────────────────────────────────────────────
   async clockIn(userId: string, tenantId: string, body?: any) {
     const profile = await this.getProfile(userId, tenantId);
@@ -399,6 +486,21 @@ export class PortalService {
     if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
+
+    // Guard: Prevent duplicate clock-in if an active shift is already running (< 24h)
+    const activeAttendance = await this.getActiveAttendanceRecord(empId, now);
+    if (activeAttendance) {
+      if (activeAttendance.currentStatus === 'CLOCKED_IN') {
+        throw new BadRequestException(
+          `You already have an active shift in progress from ${activeAttendance.date} (Clocked in at ${activeAttendance.checkIn}). Please clock out before starting a new shift.`
+        );
+      }
+      if (activeAttendance.currentStatus === 'ON_BREAK') {
+        throw new BadRequestException(
+          `You are currently on a break in your shift from ${activeAttendance.date}. End your break and clock out before starting a new shift.`
+        );
+      }
+    }
 
     let attendance: any = await (this.db.attendance as any).findFirst({
       where: { employeeId: empId, date: todayStr },
@@ -463,19 +565,39 @@ export class PortalService {
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
-    const attendance: any = await (this.db.attendance as any).findFirst({
-      where: { employeeId: empId, date: todayStr },
-    });
+    const attendance: any = await this.getActiveOrTodayAttendance(empId, todayStr, now);
 
     if (!attendance || (attendance.currentStatus !== 'CLOCKED_IN' && attendance.currentStatus !== 'ON_BREAK')) {
       throw new BadRequestException('Cannot clock out without clocking in first.');
     }
 
+    const resolveItemStartTimeMs = (item: any, isBreak = false): number => {
+      const iso = isBreak ? item.breakStartIso : item.checkInIso;
+      if (iso) {
+        const parsed = new Date(iso).getTime();
+        if (!isNaN(parsed)) return parsed;
+      }
+      const timeStr = isBreak ? item.breakStart : item.checkIn;
+      if (timeStr && attendance.date) {
+        const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+        if (match) {
+          let hours = parseInt(match[1], 10);
+          const minutes = parseInt(match[2], 10);
+          const modifier = match[3]?.toUpperCase();
+          if (modifier === 'PM' && hours < 12) hours += 12;
+          if (modifier === 'AM' && hours === 12) hours = 0;
+          const d = new Date(`${attendance.date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`);
+          if (!isNaN(d.getTime())) return d.getTime();
+        }
+      }
+      return now.getTime();
+    };
+
     // Auto-close any active break log first if clocking out from break
     const existingBreaks: any[] = Array.isArray(attendance.breaks) ? (attendance.breaks as any[]) : [];
     const updatedBreaks = existingBreaks.map((brk) => {
       if (!brk.breakEnd) {
-        const startMs = brk.breakStartIso ? new Date(brk.breakStartIso).getTime() : now.getTime();
+        const startMs = resolveItemStartTimeMs(brk, true);
         const durationMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
         return {
           ...brk,
@@ -491,7 +613,7 @@ export class PortalService {
     const existingSessions: any[] = Array.isArray(attendance.sessions) ? (attendance.sessions as any[]) : [];
     const updatedSessions = existingSessions.map((sess) => {
       if (!sess.checkOut) {
-        const startMs = sess.checkInIso ? new Date(sess.checkInIso).getTime() : now.getTime();
+        const startMs = resolveItemStartTimeMs(sess, false);
         const durationMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
         return {
           ...sess,
@@ -503,8 +625,8 @@ export class PortalService {
       return sess;
     });
 
-    const totalWorkMinutes = updatedSessions.reduce((acc, s) => acc + (s.durationMinutes || 0), 0);
-    const totalBreakMinutes = updatedBreaks.reduce((acc, b) => acc + (b.durationMinutes || 0), 0);
+    const totalWorkMinutes = updatedSessions.reduce((acc: number, s: any) => acc + (s.durationMinutes || 0), 0);
+    const totalBreakMinutes = updatedBreaks.reduce((acc: number, b: any) => acc + (b.durationMinutes || 0), 0);
 
     return (this.db.attendance as any).update({
       where: { id: attendance.id },
@@ -526,9 +648,7 @@ export class PortalService {
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
-    const attendance: any = await (this.db.attendance as any).findFirst({
-      where: { employeeId: empId, date: todayStr },
-    });
+    const attendance: any = await this.getActiveOrTodayAttendance(empId, todayStr, now);
 
     if (!attendance || attendance.currentStatus !== 'CLOCKED_IN') {
       throw new BadRequestException('You must be actively clocked in to start a break.');
@@ -561,18 +681,37 @@ export class PortalService {
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
-    const attendance: any = await (this.db.attendance as any).findFirst({
-      where: { employeeId: empId, date: todayStr },
-    });
+    const attendance: any = await this.getActiveOrTodayAttendance(empId, todayStr, now);
 
     if (!attendance || attendance.currentStatus !== 'ON_BREAK') {
       throw new BadRequestException('You are not currently on a break.');
     }
 
+    const resolveBreakStartTimeMs = (brk: any): number => {
+      const iso = brk.breakStartIso;
+      if (iso) {
+        const parsed = new Date(iso).getTime();
+        if (!isNaN(parsed)) return parsed;
+      }
+      if (brk.breakStart && attendance.date) {
+        const match = brk.breakStart.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+        if (match) {
+          let hours = parseInt(match[1], 10);
+          const minutes = parseInt(match[2], 10);
+          const modifier = match[3]?.toUpperCase();
+          if (modifier === 'PM' && hours < 12) hours += 12;
+          if (modifier === 'AM' && hours === 12) hours = 0;
+          const d = new Date(`${attendance.date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`);
+          if (!isNaN(d.getTime())) return d.getTime();
+        }
+      }
+      return now.getTime();
+    };
+
     const existingBreaks: any[] = Array.isArray(attendance.breaks) ? (attendance.breaks as any[]) : [];
     const updatedBreaks = existingBreaks.map((brk) => {
       if (!brk.breakEnd) {
-        const startMs = brk.breakStartIso ? new Date(brk.breakStartIso).getTime() : now.getTime();
+        const startMs = resolveBreakStartTimeMs(brk);
         const durationMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
         return {
           ...brk,
@@ -584,7 +723,7 @@ export class PortalService {
       return brk;
     });
 
-    const totalBreakMinutes = updatedBreaks.reduce((acc, b) => acc + (b.durationMinutes || 0), 0);
+    const totalBreakMinutes = updatedBreaks.reduce((acc: number, b: any) => acc + (b.durationMinutes || 0), 0);
 
     return (this.db.attendance as any).update({
       where: { id: attendance.id },
@@ -1387,12 +1526,20 @@ export class PortalService {
     const todayStr = new Date().toISOString().substring(0, 10);
     const todayAttendances =
       subIds.length > 0
-        ? await this.db.attendance.findMany({
-            where: { tenantId, employeeId: { in: subIds }, date: todayStr },
+        ? await (this.db.attendance as any).findMany({
+            where: {
+              tenantId,
+              employeeId: { in: subIds },
+              OR: [
+                { date: todayStr },
+                { currentStatus: { in: ['CLOCKED_IN', 'ON_BREAK'] } },
+              ],
+            },
+            orderBy: { createdAt: 'desc' },
           })
         : [];
 
-    const attendanceMap = new Map(todayAttendances.map((a) => [a.employeeId, a]));
+    const attendanceMap = new Map<string, any>(todayAttendances.map((a: any) => [a.employeeId, a]));
 
     const pendingLeaves =
       subIds.length > 0
@@ -1407,7 +1554,7 @@ export class PortalService {
     });
 
     return subordinates.map((sub) => {
-      const att = attendanceMap.get(sub.id);
+      const att: any = attendanceMap.get(sub.id);
       return {
         id: sub.id,
         employeeId: sub.employeeId,

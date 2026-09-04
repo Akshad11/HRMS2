@@ -573,6 +573,22 @@ export class CompanyApiService {
     const response = await apiClient.post<{ success: boolean; message: string }>(`/company/email-templates/${id}/test`, { recipientEmail });
     return response.data;
   }
+
+  static async sendEmailToRecipient(dto: {
+    recipientEmail: string;
+    recipientName?: string;
+    templateId?: string;
+    subject: string;
+    body: string;
+    variables?: Record<string, string>;
+    cc?: string;
+  }): Promise<{ success: boolean; message: string; messageId?: string; sentAt?: string; recipient?: string; subject?: string }> {
+    const response = await apiClient.post<{ success: boolean; message: string; messageId?: string; sentAt?: string; recipient?: string; subject?: string }>(
+      '/company/email-templates/send',
+      dto,
+    );
+    return response.data;
+  }
 }
 
 export interface SmtpConfig {

@@ -60,6 +60,33 @@ export class TenantController {
     return this.tenantService.createAdminUser(id, body);
   }
 
+  @Post(':id/reset-admin-password')
+  @Permissions('tenant.update')
+  async resetAdminPassword(
+    @Param('id') id: string,
+    @Body() body: { userId?: string; email?: string; password?: string },
+    @CurrentUser() user: any
+  ) {
+    if (user.tenantId && user.tenantId !== id) {
+      throw new ForbiddenException('Access denied. You can only reset passwords for your own tenant.');
+    }
+    return this.tenantService.resetAdminPassword(id, body);
+  }
+
+  @Post(':id/users/:userId/reset-password')
+  @Permissions('tenant.update')
+  async resetUserPassword(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() body: { password?: string },
+    @CurrentUser() user: any
+  ) {
+    if (user.tenantId && user.tenantId !== id) {
+      throw new ForbiddenException('Access denied. You can only reset passwords for your own tenant.');
+    }
+    return this.tenantService.resetAdminPassword(id, { ...body, userId });
+  }
+
   @Delete(':id')
   @Roles('super_admin')
   @Permissions('tenant.delete')

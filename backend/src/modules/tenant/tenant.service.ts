@@ -54,6 +54,22 @@ export class TenantService {
     maxStorageGb?: number;
     isActive?: boolean;
   }) {
+    const existing = await this.db.tenant.findFirst({
+      where: {
+        OR: [
+          { slug: data.slug },
+          ...(data.domain ? [{ domain: data.domain }] : []),
+        ],
+        deletedAt: null,
+      },
+    });
+    if (existing) {
+      if (existing.slug === data.slug) {
+        throw new ConflictException(`Workspace with slug '${data.slug}' already exists. Please choose a different subdomain.`);
+      }
+      throw new ConflictException(`Workspace with domain '${data.domain}' already exists.`);
+    }
+
     return this.db.tenant.create({
       data: {
         name: data.name,
@@ -157,6 +173,89 @@ export class TenantService {
     });
 
     return newAdmin;
+  }
+
+  async resetAdminPassword(tenantId: string, data: { userId?: string; email?: string; password?: string }) {
+    await this.findOne(tenantId);
+    let targetUser: any = null;
+
+    if (data.userId || data.email) {
+      targetUser = await this.db.user.findFirst({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(data.userId ? { id: data.userId } : { email: data.email }),
+        },
+      });
+    } else {
+      // Find the first admin user in this tenant
+      const adminRole = await this.db.role.findFirst({
+        where: {
+          OR: [
+            { tenantId, code: 'admin' },
+            { code: 'admin' },
+          ],
+        },
+      });
+
+      if (adminRole) {
+        const userRole = await this.db.userRole.findFirst({
+          where: {
+            roleId: adminRole.id,
+            user: { tenantId, deletedAt: null },
+          },
+          include: { user: true },
+        });
+        targetUser = userRole?.user;
+      }
+
+      // Fallback to any active user in this tenant
+      if (!targetUser) {
+        targetUser = await this.db.user.findFirst({
+          where: { tenantId, deletedAt: null },
+        });
+      }
+    }
+
+    if (!targetUser) {
+      throw new NotFoundException('No user or administrator found for this tenant to reset password.');
+    }
+
+    const rawPassword = data.password?.trim() || 'Admin@123';
+    const passwordHash = await bcrypt.hash(rawPassword, 10);
+
+    await this.db.user.update({
+      where: { id: targetUser.id },
+      data: { passwordHash },
+    });
+
+    try {
+      await (this.db.auditLog as any).create({
+        data: {
+          tenantId,
+          userId: targetUser.id,
+          action: 'TENANT_ADMIN_PASSWORD_RESET',
+          resource: 'User',
+          resourceId: targetUser.id,
+          correlationId: `reset-pwd-${Date.now()}`,
+          newValues: {
+            targetEmail: targetUser.email,
+            resetBySuperAdmin: true,
+            timestamp: new Date().toISOString(),
+          },
+        },
+      });
+    } catch {
+      // ignore audit log error if any
+    }
+
+    return {
+      success: true,
+      message: `Password for ${targetUser.email} has been reset successfully.`,
+      email: targetUser.email,
+      userId: targetUser.id,
+      temporaryPassword: rawPassword,
+    };
   }
 
   async remove(id: string) {

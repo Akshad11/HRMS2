@@ -745,6 +745,25 @@ export class CompanyController {
     return this.companyService.deleteEmailTemplate(tenantId, id);
   }
 
+  @Post('email-templates/send')
+  async sendEmailToRecipient(
+    @CurrentUser() user: any,
+    @Body()
+    body: {
+      recipientEmail: string;
+      recipientName?: string;
+      templateId?: string;
+      subject: string;
+      body: string;
+      variables?: Record<string, string>;
+      cc?: string;
+    },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.sendEmailToRecipient(tenantId, body);
+  }
+
   @Post('email-templates/:id/test')
   async sendTestTemplateEmail(
     @CurrentUser() user: any,

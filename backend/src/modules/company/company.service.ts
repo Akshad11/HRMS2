@@ -1316,16 +1316,16 @@ export class CompanyService {
   async testSmtpConnection(tenantId: string, dto: { testEmail: string; host?: string; port?: number; username?: string; password?: string; encryption?: string; fromEmail?: string; fromName?: string }) {
     const config = await this.getSmtpConfig(tenantId);
     const host = dto.host || config.host;
-    const port = Number(dto.port) || config.port;
+    let port = Number(dto.port) || config.port;
     const username = dto.username !== undefined ? dto.username : config.username;
     const password = dto.password !== undefined ? dto.password : config.password;
     const encryption = dto.encryption || config.encryption;
     const fromEmail = dto.fromEmail || config.fromEmail;
     const fromName = dto.fromName || config.fromName;
 
-    const secure = encryption === 'SSL' || port === 465;
+    let secure = encryption === 'SSL' || port === 465;
 
-    const transporter = nodemailer.createTransport({
+    let transporter = nodemailer.createTransport({
       host,
       port,
       secure,
@@ -1333,16 +1333,50 @@ export class CompanyService {
       tls: {
         rejectUnauthorized: false,
       },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
     });
 
     try {
-      await transporter.verify();
+      try {
+        await transporter.verify();
+      } catch (verifyErr: any) {
+        // If port 587 or 25 timed out, auto-fallback to Port 465 (SSL)
+        const isTimeout = verifyErr.code === 'ETIMEDOUT' || verifyErr.message?.toLowerCase().includes('timeout');
+        if (isTimeout && port !== 465) {
+          const fallbackTransporter = nodemailer.createTransport({
+            host,
+            port: 465,
+            secure: true,
+            auth: username ? { user: username, pass: password } : undefined,
+            tls: { rejectUnauthorized: false },
+            connectionTimeout: 8000,
+            greetingTimeout: 8000,
+            socketTimeout: 12000,
+          });
+
+          // Verify with fallback on port 465
+          await fallbackTransporter.verify();
+
+          // Adopt working 465 settings
+          transporter = fallbackTransporter;
+          port = 465;
+          secure = true;
+          await (this.prisma as any).smtpConfig.update({
+            where: { tenantId },
+            data: { port: 465, encryption: 'SSL' },
+          }).catch(() => {});
+        } else {
+          throw verifyErr;
+        }
+      }
 
       const info = await transporter.sendMail({
         from: `"${fromName}" <${fromEmail}>`,
         to: dto.testEmail,
         subject: 'HRMS2 - SMTP Connection Test Success',
-        text: `Hello,\n\nThis is an automated test email sent from your HRMS2 Corporate Portal to verify SMTP credentials.\n\nSMTP Host: ${host}:${port}\nEncryption: ${encryption}\nSender: ${fromEmail}\nTimestamp: ${new Date().toISOString()}\n\nBest regards,\nHRMS2 Admin Team`,
+        text: `Hello,\n\nThis is an automated test email sent from your HRMS2 Corporate Portal to verify SMTP credentials.\n\nSMTP Host: ${host}:${port}\nEncryption: ${port === 465 ? 'SSL' : encryption}\nSender: ${fromEmail}\nTimestamp: ${new Date().toISOString()}\n\nBest regards,\nHRMS2 Admin Team`,
         html: `
           <div style="font-family: Arial, sans-serif; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; max-width: 600px; background-color: #ffffff;">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
@@ -1351,7 +1385,7 @@ export class CompanyService {
             <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">Your corporate SMTP mail server configuration is active and communicating properly.</p>
             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
               <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>SMTP Host:</strong> ${host}:${port}</p>
-              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Encryption:</strong> ${encryption}</p>
+              <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Encryption:</strong> ${port === 465 ? 'SSL' : encryption}</p>
               <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Sender Address:</strong> ${fromEmail}</p>
               <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Test Recipient:</strong> ${dto.testEmail}</p>
               <p style="margin: 4px 0; font-size: 13px; color: #334155;"><strong>Timestamp:</strong> ${new Date().toLocaleString()}</p>
@@ -1368,7 +1402,7 @@ export class CompanyService {
 
       return {
         success: true,
-        message: `Test email successfully sent to ${dto.testEmail}`,
+        message: `Test email successfully sent to ${dto.testEmail}${port === 465 && dto.port === 587 ? ' (Switched to Port 465 SSL because Port 587 was blocked)' : ''}`,
         messageId: info.messageId,
       };
     } catch (error: any) {
@@ -1377,7 +1411,18 @@ export class CompanyService {
         data: { isVerified: false },
       }).catch(() => {});
 
-      throw new BadRequestException(`SMTP Connection Failed: ${error.message}`);
+      let hint = '';
+      if (error.code === 'EAUTH' || error.responseCode === 535 || error.message?.includes('535') || error.message?.includes('auth')) {
+        hint = ` (Authentication failed: The mail server ${host} is reachable, but rejected the credentials for "${username}". Please verify your email password or app password).`;
+      } else if (error.code === 'ETIMEDOUT') {
+        hint = port === 587
+          ? ' (Port 587 timed out. Port 587 is frequently blocked by ISPs or firewalls. Please switch to Port 465 with SSL encryption).'
+          : ' (Connection timed out. Please check if the host and port are reachable).';
+      } else if (error.code === 'ECONNREFUSED') {
+        hint = ` (Connection refused by ${host}:${port}. Please verify the host and port).`;
+      }
+
+      throw new BadRequestException(`SMTP Connection Failed: ${error.message}${hint}`);
     }
   }
 
@@ -1694,6 +1739,120 @@ export class CompanyService {
         messageId: info.messageId,
       };
     } catch (err: any) {
+      throw new BadRequestException(`Email Dispatch Failed: ${err.message}`);
+    }
+  }
+
+  async sendEmailToRecipient(
+    tenantIdInput: string,
+    dto: {
+      recipientEmail: string;
+      recipientName?: string;
+      templateId?: string;
+      subject: string;
+      body: string;
+      variables?: Record<string, string>;
+      cc?: string;
+    },
+  ) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) throw new BadRequestException('Invalid tenant ID.');
+
+    if (!dto.recipientEmail || !dto.recipientEmail.includes('@')) {
+      throw new BadRequestException('A valid recipient email address is required.');
+    }
+
+    if (!dto.subject || !dto.subject.trim()) {
+      throw new BadRequestException('Email subject cannot be empty.');
+    }
+
+    if (!dto.body || !dto.body.trim()) {
+      throw new BadRequestException('Email body cannot be empty.');
+    }
+
+    const config = await this.getSmtpConfig(tenantId);
+    if (!config || !config.host) {
+      throw new BadRequestException(
+        'SMTP mail server configuration is not set up. Please configure SMTP in Company Settings to send emails.',
+      );
+    }
+
+    let finalSubject = dto.subject;
+    let finalBody = dto.body;
+
+    if (dto.variables && typeof dto.variables === 'object') {
+      Object.entries(dto.variables).forEach(([key, val]) => {
+        const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
+        finalSubject = finalSubject.replace(regex, String(val ?? ''));
+        finalBody = finalBody.replace(regex, String(val ?? ''));
+      });
+    }
+
+    const secure = config.encryption === 'SSL' || config.port === 465;
+
+    const transporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure,
+      auth: config.username ? { user: config.username, pass: config.password } : undefined,
+      tls: { rejectUnauthorized: false },
+    });
+
+    const fromAddress = config.fromEmail || 'no-reply@company.com';
+    const fromName = config.fromName || 'HR Operations';
+    const toAddress = dto.recipientName ? `"${dto.recipientName}" <${dto.recipientEmail}>` : dto.recipientEmail;
+
+    try {
+      const info = await transporter.sendMail({
+        from: `"${fromName}" <${fromAddress}>`,
+        to: toAddress,
+        cc: dto.cc || undefined,
+        subject: finalSubject,
+        html: finalBody,
+      });
+
+      return {
+        success: true,
+        message: `Email successfully sent to ${dto.recipientEmail}`,
+        messageId: info.messageId,
+        recipient: dto.recipientEmail,
+        subject: finalSubject,
+        sentAt: new Date().toISOString(),
+      };
+    } catch (err: any) {
+      if ((err.code === 'ETIMEDOUT' || err.message?.includes('timeout')) && config.port === 587) {
+        try {
+          const fallbackTransporter = nodemailer.createTransport({
+            host: config.host,
+            port: 465,
+            secure: true,
+            auth: config.username ? { user: config.username, pass: config.password } : undefined,
+            tls: { rejectUnauthorized: false },
+          });
+
+          const info = await fallbackTransporter.sendMail({
+            from: `"${fromName}" <${fromAddress}>`,
+            to: toAddress,
+            cc: dto.cc || undefined,
+            subject: finalSubject,
+            html: finalBody,
+          });
+
+          return {
+            success: true,
+            message: `Email successfully sent to ${dto.recipientEmail} (via Port 465 SSL fallback)`,
+            messageId: info.messageId,
+            recipient: dto.recipientEmail,
+            subject: finalSubject,
+            sentAt: new Date().toISOString(),
+          };
+        } catch (fallbackErr: any) {
+          throw new BadRequestException(
+            `Email Dispatch Failed: ${err.message}. Port 465 fallback also failed: ${fallbackErr.message}`,
+          );
+        }
+      }
+
       throw new BadRequestException(`Email Dispatch Failed: ${err.message}`);
     }
   }

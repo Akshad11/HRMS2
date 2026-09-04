@@ -836,17 +836,36 @@ export default function CompanySettingsPage() {
 
                 {/* Port */}
                 <div className="space-y-1.5">
-                  <label className="font-bold text-muted-foreground uppercase tracking-wider block">
-                    Port Number *
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold text-muted-foreground uppercase tracking-wider block">
+                      Port Number *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setSmtpConfig({ ...smtpConfig, port: 465, encryption: 'SSL' })}
+                      className="text-[10px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold"
+                    >
+                      Use SSL (Port 465)
+                    </button>
+                  </div>
                   <Input
                     type="number"
                     value={smtpConfig.port || 587}
-                    onChange={(e) => setSmtpConfig({ ...smtpConfig, port: Number(e.target.value) || 587 })}
-                    placeholder="587"
+                    onChange={(e) => {
+                      const p = Number(e.target.value) || 587;
+                      let enc = smtpConfig.encryption;
+                      if (p === 465) enc = 'SSL';
+                      else if (p === 587) enc = 'TLS';
+                      else if (p === 25) enc = 'NONE';
+                      setSmtpConfig({ ...smtpConfig, port: p, encryption: enc });
+                    }}
+                    placeholder="587 or 465"
                     required
                     className="h-10 text-xs font-mono"
                   />
+                  <p className="text-[10px] text-muted-foreground">
+                    Common ports: <strong>587</strong> (TLS) or <strong>465</strong> (SSL). Use <strong>465</strong> if 587 times out.
+                  </p>
                 </div>
 
                 {/* Encryption */}
@@ -856,13 +875,23 @@ export default function CompanySettingsPage() {
                   </label>
                   <select
                     value={smtpConfig.encryption || 'TLS'}
-                    onChange={(e) => setSmtpConfig({ ...smtpConfig, encryption: e.target.value as any })}
+                    onChange={(e) => {
+                      const enc = e.target.value as 'TLS' | 'SSL' | 'NONE';
+                      let p = smtpConfig.port;
+                      if (enc === 'SSL' && (p === 587 || p === 25)) p = 465;
+                      else if (enc === 'TLS' && (p === 465 || p === 25)) p = 587;
+                      else if (enc === 'NONE' && (p === 465 || p === 587)) p = 25;
+                      setSmtpConfig({ ...smtpConfig, encryption: enc, port: p });
+                    }}
                     className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs text-foreground font-medium focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="TLS">TLS / STARTTLS (Recommended - Port 587)</option>
-                    <option value="SSL">SSL Direct (Port 465)</option>
+                    <option value="TLS">TLS / STARTTLS (Port 587)</option>
+                    <option value="SSL">SSL Direct (Port 465 - Recommended if 587 blocked)</option>
                     <option value="NONE">None / Plain Text (Internal Relay - Port 25)</option>
                   </select>
+                  <p className="text-[10px] text-muted-foreground">
+                    Switching encryption will automatically update the recommended port.
+                  </p>
                 </div>
 
                 {/* Username */}

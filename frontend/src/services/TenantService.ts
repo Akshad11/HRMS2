@@ -109,6 +109,14 @@ export class TenantService {
     return response.data;
   }
 
+  static async resetTenantAdminPassword(
+    tenantId: string,
+    data: { userId?: string; email?: string; password?: string }
+  ): Promise<{ success: boolean; message: string; email: string; userId?: string; temporaryPassword?: string }> {
+    const response = await apiClient.post(`/tenants/${tenantId}/reset-admin-password`, data);
+    return response.data;
+  }
+
   static async deleteTenant(id: string): Promise<boolean> {
     await apiClient.delete(`/tenants/${id}`);
     return true;

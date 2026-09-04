@@ -67,6 +67,24 @@ export function useCreateTenantAdminMutation() {
   });
 }
 
+export function useResetTenantAdminPasswordMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      tenantId,
+      data,
+    }: {
+      tenantId: string;
+      data: { userId?: string; email?: string; password?: string };
+    }) => TenantService.resetTenantAdminPassword(tenantId, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['tenant', variables.tenantId] });
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+    },
+  });
+}
+
 // 2. Roles Queries
 export function useRoles() {
   return useQuery({

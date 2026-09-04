@@ -93,7 +93,7 @@ const rawPortalNavGroups: PortalNavGroup[] = [
           { name: 'Employee Management', href: '/portal/hr/employees', icon: Users },
           { name: 'Departments & Permissions', href: '/portal/hr/permissions', icon: Building2 },
           { name: 'Onboarding & Recruitment', href: '/portal/hr/onboarding', icon: Target },
-          { name: 'Email Templates', href: '/portal/hr/email-templates', icon: Mail },
+          { name: 'Email Templates & Mailer', href: '/portal/hr/email-templates', icon: Mail },
           { name: 'Checklists & Requirements', href: '/portal/hr/checklists', icon: ListTodo },
           { name: 'Time & Attendance', href: '/portal/hr/attendance', icon: Clock },
           { name: 'Leave & Quotas', href: '/portal/hr/leave', icon: Calendar },

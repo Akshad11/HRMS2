@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
 import { Wizard } from '@/components/shared/Wizard';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
-import { useTenants, useCreateTenantMutation, useUpdateTenantMutation, useDeleteTenantMutation } from '@/hooks/queries';
+import { useTenants, useCreateTenantMutation, useUpdateTenantMutation, useDeleteTenantMutation, useCreateTenantAdminMutation } from '@/hooks/queries';
 import { Tenant } from '@/services/TenantService';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -50,6 +50,7 @@ export default function TenantsPage() {
   const createTenant = useCreateTenantMutation();
   const updateTenant = useUpdateTenantMutation();
   const deleteTenant = useDeleteTenantMutation();
+  const createTenantAdmin = useCreateTenantAdminMutation();
 
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -59,8 +60,35 @@ export default function TenantsPage() {
   // Form State for Create Tenant Wizard
   const [formName, setFormName] = useState('');
   const [formSlug, setFormSlug] = useState('');
+  const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false);
   const [formEmail, setFormEmail] = useState('');
   const [formDomain, setFormDomain] = useState('');
+
+  const handleNameChange = (name: string) => {
+    setFormName(name);
+    if (!isSlugManuallyEdited) {
+      const generatedSlug = name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      setFormSlug(generatedSlug);
+    }
+  };
+
+  const handleSlugChange = (slug: string) => {
+    setIsSlugManuallyEdited(true);
+    setFormSlug(slug.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+  };
+
+  const handleOpenWizard = () => {
+    setFormName('');
+    setFormSlug('');
+    setFormEmail('');
+    setFormDomain('');
+    setIsSlugManuallyEdited(false);
+    setIsWizardOpen(true);
+  };
 
   const activeTenants = useMemo(() => tenants.filter((t) => t.isActive).length, [tenants]);
   const suspendedTenants = tenants.length - activeTenants;
@@ -100,31 +128,67 @@ export default function TenantsPage() {
   };
 
   const handleCreateTenant = async () => {
-    if (!formName || !formSlug || !formEmail) {
+    const cleanName = formName.trim();
+    const cleanSlug = formSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const cleanEmail = formEmail.trim();
+
+    if (!cleanName) {
       addToast({
         type: 'error',
         title: 'Validation Error',
-        message: 'Name, slug, and administrator email are required.',
+        message: 'Workspace / Company name is required.',
       });
       return;
     }
+
+    if (!cleanSlug) {
+      addToast({
+        type: 'error',
+        title: 'Validation Error',
+        message: 'Subdomain / slug is required.',
+      });
+      return;
+    }
+
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      addToast({
+        type: 'error',
+        title: 'Validation Error',
+        message: 'Please enter a valid administrator email address.',
+      });
+      return;
+    }
+
     try {
-      await createTenant.mutateAsync({
-        name: formName,
-        slug: formSlug.toLowerCase().replace(/\s+/g, ''),
-        domain: formDomain || `${formSlug.toLowerCase()}.hrms.com`,
+      const newTenant = await createTenant.mutateAsync({
+        name: cleanName,
+        slug: cleanSlug,
+        domain: formDomain.trim() || `${cleanSlug}.hrms.com`,
         isActive: true,
       });
+
+      if (cleanEmail && newTenant?.id) {
+        try {
+          await createTenantAdmin.mutateAsync({
+            tenantId: newTenant.id,
+            adminData: { email: cleanEmail },
+          });
+        } catch (adminErr: any) {
+          console.warn('Tenant created, admin user auto-provision notice:', adminErr);
+        }
+      }
+
       addToast({
         type: 'success',
         title: 'Workspace Created',
-        message: `${formName} has been provisioned successfully.`,
+        message: `${cleanName} has been provisioned successfully.${cleanEmail ? ` Admin invite provisioned for ${cleanEmail}.` : ''}`,
       });
       setIsWizardOpen(false);
       setFormName('');
       setFormSlug('');
       setFormEmail('');
       setFormDomain('');
+      setIsSlugManuallyEdited(false);
     } catch (err: any) {
       addToast({ type: 'error', title: 'Creation Failed', message: err.response?.data?.message || err.message });
     }
@@ -251,7 +315,7 @@ export default function TenantsPage() {
         title="Workspaces & Tenants"
         description="Provision customer nodes, manage routing rules, suspend subdomains, and monitor allocation limits."
         actions={
-          <Button onClick={() => setIsWizardOpen(true)} className="font-semibold gap-2">
+          <Button onClick={handleOpenWizard} className="font-semibold gap-2">
             <Plus className="h-4 w-4" />
             Provision Tenant
           </Button>
@@ -329,6 +393,7 @@ export default function TenantsPage() {
         steps={[
           {
             title: 'Organization info',
+            isValid: Boolean(formName.trim() && formSlug.trim()),
             content: (
               <div className="space-y-5 text-xs">
                 <div className="space-y-1.5">
@@ -338,15 +403,25 @@ export default function TenantsPage() {
                   <Input
                     placeholder="e.g. Stark Industries"
                     value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
+                    onChange={(e) => handleNameChange(e.target.value)}
                     required
                     className="text-sm bg-background border-border focus-visible:ring-2 focus-visible:ring-primary"
                   />
+                  {!formName.trim() && (
+                    <p className="text-[10px] text-muted-foreground">
+                      Enter the official company or tenant display name.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
-                  <label className="font-bold text-muted-foreground uppercase tracking-wide">
-                    Subdomain / Slug <span className="text-red-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold text-muted-foreground uppercase tracking-wide">
+                      Subdomain / Slug <span className="text-red-500">*</span>
+                    </label>
+                    <span className="text-[10px] text-muted-foreground">
+                      Lowercase alphanumeric & hyphens only
+                    </span>
+                  </div>
                   <div className="flex items-center gap-0 rounded-lg border border-border overflow-hidden focus-within:ring-2 focus-within:ring-primary">
                     <span className="px-3 py-2.5 text-xs bg-muted/60 text-muted-foreground border-r border-border shrink-0 font-mono">
                       https://
@@ -354,7 +429,7 @@ export default function TenantsPage() {
                     <Input
                       placeholder="stark"
                       value={formSlug}
-                      onChange={(e) => setFormSlug(e.target.value)}
+                      onChange={(e) => handleSlugChange(e.target.value)}
                       required
                       className="border-0 ring-0 focus-visible:ring-0 rounded-none font-mono text-sm bg-background flex-1"
                     />
@@ -362,26 +437,40 @@ export default function TenantsPage() {
                       .hrms.com
                     </span>
                   </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Workspace URL preview:{' '}
+                    <span className="font-mono font-medium text-foreground">
+                      https://{formSlug || 'workspace'}.hrms.com
+                    </span>
+                  </p>
                 </div>
               </div>
             ),
           },
           {
             title: 'Administrator settings',
+            isValid: !formEmail.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim()),
             content: (
               <div className="space-y-5 text-xs">
                 <div className="space-y-1.5">
                   <label className="font-bold text-muted-foreground uppercase tracking-wide">
-                    Support Admin Email <span className="text-red-500">*</span>
+                    Support Admin Email <span className="text-muted-foreground font-normal">(optional)</span>
                   </label>
                   <Input
                     type="email"
                     placeholder="admin@stark.com"
                     value={formEmail}
                     onChange={(e) => setFormEmail(e.target.value)}
-                    required
                     className="text-sm bg-background border-border focus-visible:ring-2 focus-visible:ring-primary"
                   />
+                  <p className="text-[10px] text-muted-foreground">
+                    Optional: Provisions an initial administrator account for this tenant workspace. You can also add administrators later.
+                  </p>
+                  {formEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim()) && (
+                    <p className="text-[11px] text-red-500 font-medium">
+                      Please enter a valid email address (e.g. admin@company.com).
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <label className="font-bold text-muted-foreground uppercase tracking-wide">
@@ -402,6 +491,7 @@ export default function TenantsPage() {
           },
           {
             title: 'Review details',
+            isValid: Boolean(formName.trim() && formSlug.trim()),
             content: (
               <div className="space-y-4 text-xs">
                 <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl space-y-4">
@@ -410,7 +500,7 @@ export default function TenantsPage() {
                     {[
                       { label: 'Company Name', value: formName || '—', mono: false },
                       { label: 'Routing Endpoint', value: `${formSlug || '—'}.hrms.com`, mono: true },
-                      { label: 'Admin Email', value: formEmail || '—', mono: false },
+                      { label: 'Admin Email', value: formEmail || 'None (can configure later)', mono: false },
                       { label: 'Custom Domain', value: formDomain || 'Standard Subdomain', mono: false },
                     ].map(({ label, value, mono }) => (
                       <div key={label} className="space-y-1">
