@@ -1,9 +1,10 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
 @Injectable()
 export class CacheService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(CacheService.name);
   private redisClient!: Redis;
 
   constructor(private readonly config: ConfigService) {}
@@ -20,6 +21,18 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
       password,
       db,
       lazyConnect: true,
+      maxRetriesPerRequest: 3,
+      retryStrategy: (times) => {
+        return Math.min(times * 200, 3000);
+      },
+    });
+
+    this.redisClient.on('error', (err) => {
+      this.logger.warn(`Redis connection error: ${err.message}`);
+    });
+
+    this.redisClient.on('connect', () => {
+      this.logger.log('Redis connected successfully');
     });
   }
 

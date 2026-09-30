@@ -309,6 +309,50 @@ export const GRANULAR_PERMISSION_GROUPS: ModulePermissionGroup[] = [
     ],
   },
   {
+    moduleKey: 'employee_documents',
+    moduleName: 'Employee Lifecycle & Confidential Dossiers',
+    category: 'Operations',
+    description: 'Manage employee letters, contracts, KYC/visa credentials, exit records, and confidential dossiers.',
+    actions: [
+      {
+        key: 'employee_docs.view',
+        name: 'View Employee Documents',
+        badge: 'VIEW',
+        description: 'Access employee lifecycle documents, onboarding letters, and submitted records.',
+      },
+      {
+        key: 'employee_docs.view_confidential',
+        name: 'View Confidential Dossiers',
+        badge: 'VIEW',
+        description: 'Access strictly confidential records (Exit interviews, disciplinary memos, BGV reports).',
+      },
+      {
+        key: 'employee_docs.upload',
+        name: 'Upload Employee Documents',
+        badge: 'CREATE',
+        description: 'Upload onboarding letters, compensation revisions, exit forms, and employee credentials.',
+      },
+      {
+        key: 'employee_docs.verify',
+        name: 'Verify & Approve Documents',
+        badge: 'APPROVE',
+        description: 'Review, approve, or reject employee-submitted credentials (KYC, visas, certifications).',
+      },
+      {
+        key: 'employee_docs.download',
+        name: 'Download Employee Documents',
+        badge: 'VIEW',
+        description: 'Download and export personnel files and compliance dossiers.',
+      },
+      {
+        key: 'employee_docs.delete',
+        name: 'Delete Employee Documents',
+        badge: 'DELETE',
+        description: 'Archive or permanently delete obsolete employee records from the vault.',
+      },
+    ],
+  },
+  {
     moduleKey: 'helpdesk',
     moduleName: 'Helpdesk & Support',
     category: 'Support',

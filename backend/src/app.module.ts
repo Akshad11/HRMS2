@@ -16,6 +16,7 @@ import { SystemModule } from './modules/system/system.module';
 import { CompanyModule } from './modules/company/company.module';
 import { PortalModule } from './modules/portal/portal.module';
 import { BackupModule } from './modules/backup/backup.module';
+import { EmployeeDocumentModule } from './modules/employee-document/employee-document.module';
 import { CorrelationIdMiddleware } from './shared/middleware/correlation-id.middleware';
 import { TenantResolverMiddleware } from './shared/middleware/tenant-resolver.middleware';
 
@@ -41,6 +42,7 @@ import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
     CompanyModule,
     PortalModule,
     BackupModule,
+    EmployeeDocumentModule,
   ],
   providers: [
     {

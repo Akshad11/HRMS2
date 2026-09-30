@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { StorageInterface } from './storage.interface';
 import * as fs from 'fs/promises';
@@ -6,31 +6,73 @@ import * as path from 'path';
 
 @Injectable()
 export class LocalStorageProvider implements StorageInterface {
+  private readonly logger = new Logger(LocalStorageProvider.name);
   private readonly baseUploadPath: string;
 
   constructor(private readonly config: ConfigService) {
-    this.baseUploadPath = path.resolve(this.config.get<string>('storage.localPath', './uploads'));
+    const rawPath =
+      this.config.get<string>('storage.localPath') ||
+      process.env.STORAGE_LOCAL_PATH ||
+      './uploads';
+    this.baseUploadPath = path.isAbsolute(rawPath) ? rawPath : path.resolve(process.cwd(), rawPath);
+
+    this.logger.log(`Initialized LocalStorageProvider at: ${this.baseUploadPath}`);
+
+    // Ensure base upload directory exists synchronously / on bootstrap
+    fs.mkdir(this.baseUploadPath, { recursive: true }).catch((err) => {
+      this.logger.warn(`Failed to create base upload directory: ${err.message}`);
+    });
   }
 
   async uploadFile(fileBuffer: Buffer, filePath: string, mimeType: string): Promise<string> {
-    const fullPath = path.join(this.baseUploadPath, filePath);
+    const normalizedRelative = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
+    const fullPath = path.join(this.baseUploadPath, normalizedRelative);
     const directory = path.dirname(fullPath);
-    
+
     await fs.mkdir(directory, { recursive: true });
     await fs.writeFile(fullPath, fileBuffer);
-    
-    return filePath;
+
+    this.logger.log(`Successfully stored file to local disk: ${fullPath} (${fileBuffer.length} bytes)`);
+    return normalizedRelative;
   }
 
   async downloadFile(filePath: string): Promise<Buffer> {
-    const fullPath = path.join(this.baseUploadPath, filePath);
+    let cleanPath = filePath.replace(/\\/g, '/');
+    if (cleanPath.includes('/files/download/')) {
+      cleanPath = cleanPath.substring(cleanPath.indexOf('/files/download/') + '/files/download/'.length);
+    }
+    cleanPath = cleanPath.replace(/^\/+/, '');
+
+    const fullPath = path.isAbsolute(cleanPath)
+      ? cleanPath
+      : path.resolve(this.baseUploadPath, cleanPath);
+
+    // Prevent directory traversal
+    if (!fullPath.startsWith(this.baseUploadPath)) {
+      throw new Error('Access denied: Path traversal detected');
+    }
+
     return fs.readFile(fullPath);
   }
 
   async deleteFile(filePath: string): Promise<void> {
-    const fullPath = path.join(this.baseUploadPath, filePath);
+    let cleanPath = filePath.replace(/\\/g, '/');
+    if (cleanPath.includes('/files/download/')) {
+      cleanPath = cleanPath.substring(cleanPath.indexOf('/files/download/') + '/files/download/'.length);
+    }
+    cleanPath = cleanPath.replace(/^\/+/, '');
+
+    const fullPath = path.isAbsolute(cleanPath)
+      ? cleanPath
+      : path.resolve(this.baseUploadPath, cleanPath);
+
+    if (!fullPath.startsWith(this.baseUploadPath)) {
+      throw new Error('Access denied: Path traversal detected');
+    }
+
     try {
       await fs.unlink(fullPath);
+      this.logger.log(`Deleted local file: ${fullPath}`);
     } catch (e: any) {
       if (e.code !== 'ENOENT') {
         throw e;
@@ -39,9 +81,10 @@ export class LocalStorageProvider implements StorageInterface {
   }
 
   async getPresignedUrl(filePath: string, expirySeconds = 3600): Promise<string> {
-    // For local storage, returns an internal static URL route
     const port = this.config.get<number>('app.port', 5000);
     const prefix = this.config.get<string>('app.apiPrefix', 'api/v1');
-    return `http://localhost:${port}/${prefix}/files/download/${filePath}`;
+    const normalizedRelative = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
+    return `http://localhost:${port}/${prefix}/files/download/${normalizedRelative}`;
   }
 }
+

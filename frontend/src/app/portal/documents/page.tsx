@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { PortalApiService } from '@/services/PortalApiService';
 import { CompanyApiService } from '@/services/CompanyApiService';
 import { useNotificationStore } from '@/stores/useNotificationStore';
+import { EmployeeDocumentVaultTab } from '@/components/documents/EmployeeDocumentVaultTab';
 
 interface DocumentGroup {
   id: string;
@@ -54,6 +55,7 @@ export default function DocumentsPage() {
   const { hasPermission, hasAnyPermission } = usePermissions();
   const addToast = useNotificationStore((state) => state.addToast);
 
+  const [portalTab, setPortalTab] = useState<'PERSONNEL_DOSSIER' | 'COMPANY_VAULT'>('PERSONNEL_DOSSIER');
   const [documents, setDocuments] = useState<any[]>([]);
   const [groups, setGroups] = useState<DocumentGroup[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -279,11 +281,11 @@ export default function DocumentsPage() {
         {/* Header Section */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <PageHeader
-            title="Employee Document Vault"
-            description="Access official company policies, legal agreements, compliance handbooks, and audience-targeted documents."
+            title="Enterprise Document Vault & Confidential Dossiers"
+            description="Access official company policies, legal agreements, compliance handbooks, and employee lifecycle records."
           />
           <div className="flex items-center gap-3 shrink-0">
-            {hasAnyPermission(['documents.groups.manage', 'documents.manage']) && (
+            {portalTab === 'COMPANY_VAULT' && hasAnyPermission(['documents.groups.manage', 'documents.manage']) && (
               <Button
                 onClick={() => setIsGroupDrawerOpen(true)}
                 variant="outline"
@@ -292,17 +294,47 @@ export default function DocumentsPage() {
                 <Users className="h-4 w-4 text-amber-400" /> Manage Target Groups ({groups.length})
               </Button>
             )}
-            <HasPermission permission="documents.upload">
-              <Button
-                onClick={() => setIsUploadOpen(true)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 rounded-xl shadow-lg shadow-indigo-600/20"
-              >
-                <Upload className="h-4 w-4" /> Upload Document
-              </Button>
-            </HasPermission>
+            {portalTab === 'COMPANY_VAULT' && (
+              <HasPermission permission="documents.upload">
+                <Button
+                  onClick={() => setIsUploadOpen(true)}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 rounded-xl shadow-lg shadow-indigo-600/20"
+                >
+                  <Upload className="h-4 w-4" /> Upload Document
+                </Button>
+              </HasPermission>
+            )}
           </div>
         </div>
 
+        {/* Portal Tabs Switcher */}
+        <div className="flex border-b border-border/80 gap-6">
+          <button
+            onClick={() => setPortalTab('PERSONNEL_DOSSIER')}
+            className={`flex items-center gap-2 pb-3 text-xs font-bold transition-colors border-b-2 ${
+              portalTab === 'PERSONNEL_DOSSIER'
+                ? 'border-indigo-500 text-indigo-400'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Users className="h-4 w-4" /> My Personnel Dossier & Confidential Vault
+          </button>
+          <button
+            onClick={() => setPortalTab('COMPANY_VAULT')}
+            className={`flex items-center gap-2 pb-3 text-xs font-bold transition-colors border-b-2 ${
+              portalTab === 'COMPANY_VAULT'
+                ? 'border-indigo-500 text-indigo-400'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <FolderLock className="h-4 w-4" /> Company Handbooks & Policies
+          </button>
+        </div>
+
+        {portalTab === 'PERSONNEL_DOSSIER' ? (
+          <EmployeeDocumentVaultTab />
+        ) : (
+          <>
         {/* Stats Summary Strip */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center gap-3 shadow-md">
@@ -488,6 +520,8 @@ export default function DocumentsPage() {
               );
             })}
           </div>
+        )}
+          </>
         )}
 
         {/* ─── UPLOAD DOCUMENT MODAL ────────────────────────────────────────────── */}

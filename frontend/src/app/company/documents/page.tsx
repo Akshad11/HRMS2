@@ -7,10 +7,12 @@ import { useNotificationStore } from '@/stores/useNotificationStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { FileText, Plus, Trash2, Download, ShieldCheck, FileCheck, X } from 'lucide-react';
+import { FileText, Plus, Trash2, Download, ShieldCheck, FileCheck, X, Users, Lock, FolderLock } from 'lucide-react';
+import { EmployeeDocumentVaultTab } from '@/components/documents/EmployeeDocumentVaultTab';
 
 export default function AdminDocumentsPage() {
   const addToast = useNotificationStore((state) => state.addToast);
+  const [activeTab, setActiveTab] = useState<'EMPLOYEE_DOSSIERS' | 'COMPANY_POLICIES'>('EMPLOYEE_DOSSIERS');
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -65,20 +67,49 @@ export default function AdminDocumentsPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
-        title="Company Policy Documents & Compliance Vault"
-        description="Store official employee handbooks, security policies, compliance agreements, and contracts."
+        title="Enterprise Document Vault & Confidential Records"
+        description="Centralized document management for employee lifecycle dossiers, verification records, company policies, and compliance contracts."
         actions={
-          <Button onClick={() => setIsModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2">
-            <Plus className="h-4 w-4" /> Upload Policy Document
-          </Button>
+          activeTab === 'COMPANY_POLICIES' ? (
+            <Button onClick={() => setIsModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 rounded-xl">
+              <Plus className="h-4 w-4" /> Upload Policy Document
+            </Button>
+          ) : undefined
         }
       />
 
-      {/* Document List */}
-      <div className="bg-card border border-border rounded-3xl p-6 space-y-4 shadow-xl">
-        <div className="overflow-x-auto">
+      {/* Tabs Header */}
+      <div className="flex border-b border-border/80 gap-6">
+        <button
+          onClick={() => setActiveTab('EMPLOYEE_DOSSIERS')}
+          className={`flex items-center gap-2 pb-3 text-xs font-bold transition-colors border-b-2 ${
+            activeTab === 'EMPLOYEE_DOSSIERS'
+              ? 'border-indigo-500 text-indigo-400'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Users className="h-4 w-4" /> Employee Personnel Vault & Dossiers
+        </button>
+        <button
+          onClick={() => setActiveTab('COMPANY_POLICIES')}
+          className={`flex items-center gap-2 pb-3 text-xs font-bold transition-colors border-b-2 ${
+            activeTab === 'COMPANY_POLICIES'
+              ? 'border-indigo-500 text-indigo-400'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <FolderLock className="h-4 w-4" /> Company Policies & Handbooks
+        </button>
+      </div>
+
+      {activeTab === 'EMPLOYEE_DOSSIERS' ? (
+        <EmployeeDocumentVaultTab />
+      ) : (
+        /* Document List */
+        <div className="bg-card border border-border rounded-3xl p-6 space-y-4 shadow-xl">
+          <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-muted text-muted-foreground uppercase tracking-wider font-bold text-[10px]">
               <tr>
@@ -128,6 +159,7 @@ export default function AdminDocumentsPage() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Modal */}
       {isModalOpen && (

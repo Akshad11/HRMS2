@@ -45,6 +45,8 @@ model Tenant {
   emailTemplates    EmailTemplate[]
 
   documentGroups DocumentGroup[]
+  employeeDocuments         EmployeeDocument[]
+  employeeDocumentAuditLogs EmployeeDocumentAuditLog[]
 
   @@index([slug])
   @@map("tenants")
@@ -67,7 +69,10 @@ model User {
   tenant             Tenant?   @relation(fields: [tenantId], references: [id])
   userRoles          UserRole[]
   employee           Employee?
-  uploadedDocuments  Document[] @relation("DocumentUploader")
+  uploadedDocuments         Document[] @relation("DocumentUploader")
+  uploadedEmployeeDocs      EmployeeDocument[] @relation("EmployeeDocUploader")
+  verifiedEmployeeDocs      EmployeeDocument[] @relation("EmployeeDocVerifier")
+  employeeDocAuditLogs      EmployeeDocumentAuditLog[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -238,6 +243,7 @@ model Employee {
   leaveAllocations   LeaveAllocation[]
   assets             Asset[]
   documents          Document[]
+  employeeDocuments  EmployeeDocument[]
   performanceReviews PerformanceReview[]
   timesheets         Timesheet[]
   documentGroupMemberships DocumentGroupMember[]
@@ -596,4 +602,70 @@ model EmailTemplate {
   @@index([tenantId])
   @@map("email_templates")
 }
+
+model EmployeeDocument {
+  id                   String    @id @default(uuid()) @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  employeeId           String    @map("employee_id") @db.Uuid
+  title                String
+  description          String?
+  category             String    @default("ONBOARDING") // ONBOARDING, KYC_IDENTITY, ACADEMIC_VERIFICATION, COMPENSATION_PROGRESSION, EXIT_OFFBOARDING, PERFORMANCE_COMPLIANCE, LEGAL
+  subCategory          String?   @map("sub_category") // OFFER_LETTER, APPOINTMENT_LETTER, NDA, PASSPORT, WORK_VISA, DRIVING_LICENSE, DEGREE_CERTIFICATE, RELIEVING_LETTER, EXPERIENCE_LETTER, BGV_REPORT, INCREMENT_LETTER, PROMOTION_LETTER, BONUS_LETTER, RESIGNATION_LETTER, EXIT_FORM, EXIT_INTERVIEW, FNF_SETTLEMENT, NON_COMPETE, PIP_MEMO, WARNING_NOTICE, COMMENDATION, MEDICAL_CERTIFICATE
+  fileUrl              String    @map("file_url")
+  fileName             String    @default("document.pdf") @map("file_name")
+  fileSize             String    @default("1.2 MB") @map("file_size")
+  mimeType             String    @default("application/pdf") @map("mime_type")
+  confidentialityLevel String    @default("EMPLOYEE_VISIBLE") @map("confidentiality_level") // EMPLOYEE_VISIBLE, MANAGER_AND_HR, STRICTLY_CONFIDENTIAL_HR
+  verificationStatus   String    @default("PENDING_REVIEW") @map("verification_status") // PENDING_REVIEW, VERIFIED, REJECTED, EXPIRED
+  rejectionReason      String?   @map("rejection_reason")
+  verifiedById         String?   @map("verified_by_id") @db.Uuid
+  verifiedAt           DateTime? @map("verified_at")
+  expiresAt            DateTime? @map("expires_at")
+  issuedAt             DateTime? @map("issued_at")
+  acknowledgmentStatus String    @default("NOT_REQUIRED") @map("acknowledgment_status") // NOT_REQUIRED, PENDING_ACK, ACKNOWLEDGED, PENDING_SIGNATURE, SIGNED
+  acknowledgedAt       DateTime? @map("acknowledged_at")
+  acknowledgedIp       String?   @map("acknowledged_ip")
+  version              Int       @default(1)
+  tags                 String[]  @default([])
+  uploadedById         String?   @map("uploaded_by_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  deletedAt            DateTime? @map("deleted_at")
+
+  tenant     Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee   Employee                   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  uploadedBy User?                      @relation("EmployeeDocUploader", fields: [uploadedById], references: [id])
+  verifiedBy User?                      @relation("EmployeeDocVerifier", fields: [verifiedById], references: [id])
+  auditLogs  EmployeeDocumentAuditLog[]
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([category])
+  @@index([confidentialityLevel])
+  @@index([verificationStatus])
+  @@index([acknowledgmentStatus])
+  @@map("employee_documents")
+}
+
+model EmployeeDocumentAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  action     String   // VIEW, DOWNLOAD, UPLOAD, UPDATE, VERIFY, REJECT, ACKNOWLEDGE, DELETE
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  details    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document EmployeeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([documentId])
+  @@index([userId])
+  @@map("employee_document_audit_logs")
+}
+
 
