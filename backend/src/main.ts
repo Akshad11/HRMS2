@@ -1,3 +1,10 @@
+import * as path from 'path';
+import * as dotenv from 'dotenv';
+
+// Load root .env first, fallback to local .env
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';

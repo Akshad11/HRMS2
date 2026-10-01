@@ -11,6 +11,8 @@ import encryptionConfig from './encryption.config';
 import sentryConfig from './sentry.config';
 import securityConfig from './security.config';
 
+import * as path from 'path';
+
 export const configValidationSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test', 'staging').default('development'),
   PORT: Joi.number().default(5000),
@@ -18,6 +20,7 @@ export const configValidationSchema = Joi.object({
   DATABASE_URL: Joi.string().required(),
   REDIS_HOST: Joi.string().default('127.0.0.1'),
   REDIS_PORT: Joi.number().default(6379),
+  REDIS_PASSWORD: Joi.string().allow('').optional(),
   JWT_SECRET: Joi.string().required(),
   JWT_EXPIRES_IN: Joi.string().default('15m'),
   JWT_REFRESH_SECRET: Joi.string().required(),
@@ -30,6 +33,10 @@ export const configValidationSchema = Joi.object({
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: [
+        path.resolve(process.cwd(), '../.env'),
+        path.resolve(process.cwd(), '.env'),
+      ],
       load: [
         appConfig,
         databaseConfig,
