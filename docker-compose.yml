@@ -14,7 +14,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - hrms_internal
+      - hrms_data
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}" ]
       interval: 10s
@@ -25,12 +25,11 @@ services:
     image: redis:7-alpine
     container_name: hrms_redis
     restart: unless-stopped
-    ports:
-      - "${REDIS_PORT_MAPPING:-127.0.0.1:6379:6379}"
+    # Isolated: No host ports exposed; only accessible by backend in hrms_data network
     volumes:
       - redis_data:/data
     networks:
-      hrms_internal:
+      hrms_data:
         aliases:
           - redis
           - hrms_redis
@@ -76,7 +75,8 @@ services:
       CSRF_ENABLED: ${CSRF_ENABLED:-false}
       COOKIE_SECRET: ${COOKIE_SECRET:-cookie-secret-phrase}
     networks:
-      - hrms_internal
+      - hrms_app
+      - hrms_data
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,7 +100,7 @@ services:
       PORT: "3000"
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:30004/api/v1}
     networks:
-      - hrms_internal
+      - hrms_app
     depends_on:
       - backend
 
@@ -110,8 +110,11 @@ volumes:
   postgres_data:
   redis_data:
 
-    # ─── Networks ─────────────────────────────────────────────────────────────────
+# ─── Networks ─────────────────────────────────────────────────────────────────
 
 networks:
-  hrms_internal:
+  hrms_app:
     driver: bridge
+  hrms_data:
+    driver: bridge
+    internal: true
