@@ -43,45 +43,76 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
   }
 
   async get<T>(key: string): Promise<T | null> {
-    const value = await this.redisClient.get(key);
-    if (!value) return null;
     try {
-      return JSON.parse(value) as T;
-    } catch {
-      return value as unknown as T;
+      const value = await this.redisClient.get(key);
+      if (!value) return null;
+      try {
+        return JSON.parse(value) as T;
+      } catch {
+        return value as unknown as T;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Cache get failed: ${err.message}`);
+      return null;
     }
   }
 
   async set(key: string, value: any, ttlSeconds?: number): Promise<void> {
-    const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-    if (ttlSeconds) {
-      await this.redisClient.set(key, stringValue, 'EX', ttlSeconds);
-    } else {
-      await this.redisClient.set(key, stringValue);
+    try {
+      const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
+      if (ttlSeconds) {
+        await this.redisClient.set(key, stringValue, 'EX', ttlSeconds);
+      } else {
+        await this.redisClient.set(key, stringValue);
+      }
+    } catch (err: any) {
+      this.logger.warn(`Cache set failed: ${err.message}`);
     }
   }
 
   async del(key: string): Promise<void> {
-    await this.redisClient.del(key);
+    try {
+      await this.redisClient.del(key);
+    } catch (err: any) {
+      this.logger.warn(`Cache del failed: ${err.message}`);
+    }
   }
 
   async exists(key: string): Promise<boolean> {
-    const result = await this.redisClient.exists(key);
-    return result === 1;
+    try {
+      const result = await this.redisClient.exists(key);
+      return result === 1;
+    } catch (err: any) {
+      this.logger.warn(`Cache exists failed: ${err.message}`);
+      return false;
+    }
   }
 
   async flushDb(): Promise<void> {
-    await this.redisClient.flushdb();
+    try {
+      await this.redisClient.flushdb();
+    } catch (err: any) {
+      this.logger.warn(`Cache flushDb failed: ${err.message}`);
+    }
   }
 
   async getKeysByPattern(pattern: string): Promise<string[]> {
-    return this.redisClient.keys(pattern);
+    try {
+      return await this.redisClient.keys(pattern);
+    } catch (err: any) {
+      this.logger.warn(`Cache getKeysByPattern failed: ${err.message}`);
+      return [];
+    }
   }
 
   async invalidatePattern(pattern: string): Promise<void> {
-    const keys = await this.getKeysByPattern(pattern);
-    if (keys.length > 0) {
-      await this.redisClient.del(...keys);
+    try {
+      const keys = await this.getKeysByPattern(pattern);
+      if (keys.length > 0) {
+        await this.redisClient.del(...keys);
+      }
+    } catch (err: any) {
+      this.logger.warn(`Cache invalidatePattern failed: ${err.message}`);
     }
   }
 }

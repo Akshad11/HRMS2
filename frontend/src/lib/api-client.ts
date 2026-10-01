@@ -40,7 +40,23 @@ function getCsrfTokenFromCookie(): string | null {
  * Automatically adapts based on client window hostname or configured environment variable.
  */
 export function getDynamicBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_URL || '';
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== 'undefined') {
+    const { protocol, hostname, port } = window.location;
+    // When accessed through Docker frontend port 30003, route API requests to backend port 30004
+    if (port === '30003') {
+      return `${protocol}//${hostname}:30004/api/v1`;
+    }
+    // When accessed through standard local dev port 3000, route API requests to backend port 5000
+    if (port === '3000') {
+      return `${protocol}//${hostname}:5000/api/v1`;
+    }
+    // General fallback using current host with port 30004
+    return `${protocol}//${hostname}:30004/api/v1`;
+  }
+  return 'http://localhost:30004/api/v1';
 }
 
 // Create axios client

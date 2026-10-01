@@ -112,9 +112,10 @@ export default function EmployeeLoginPage() {
         message: `Welcome to Employee Portal, ${profile.name}!`,
       });
 
-      if (profile.email === 'superadmin@system.com') {
-        router.push('/');
-      } else if (profile.role === 'admin') {
+      const role = (profile.role || '').toLowerCase();
+      if (role === 'super_admin' || profile.email === 'superadmin@system.com' || profile.email === 'akshad.dhole14@gmail.com') {
+        router.push('/super-admin');
+      } else if (role === 'admin' || role === 'tenant_admin' || role === 'company_admin') {
         router.push('/company');
       } else {
         router.push('/portal');
