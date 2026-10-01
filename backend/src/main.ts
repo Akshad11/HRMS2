@@ -46,6 +46,16 @@ async function bootstrap() {
 
       return callback(null, true);
     },
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Origin',
+      'X-Requested-With',
+      'Content-Type',
+      'Accept',
+      'Authorization',
+      'X-CSRF-Token',
+      'X-Tenant-Id',
+    ],
     credentials: true,
   });
   
