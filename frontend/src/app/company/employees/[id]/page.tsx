@@ -35,9 +35,27 @@ import {
   AlertCircle,
   Trash2,
   Sparkles,
+  Zap,
+  Unlock,
+  Eye,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  CheckSquare,
+  Square,
+  Info,
+  Circle,
 } from 'lucide-react';
 
-import { ALL_ACTION_KEYS, DEFAULT_DEPARTMENT_PRESETS } from '@/lib/permissions';
+import {
+  ALL_ACTION_KEYS,
+  DEFAULT_DEPARTMENT_PRESETS,
+  GRANULAR_PERMISSION_GROUPS,
+  getPermissionImpact,
+  PermissionImpact,
+  ActionPermission,
+  ModulePermissionGroup,
+} from '@/lib/permissions';
 
 interface PermissionCategory {
   category: string;
@@ -187,6 +205,76 @@ export default function EmployeeDetailsPage() {
   // Employee Permissions State
   const [employeePermissions, setEmployeePermissions] = useState<string[]>(DEFAULT_EMPLOYEE_PERMISSIONS);
   const [isSavingPermissions, setIsSavingPermissions] = useState(false);
+
+  // User Permissions Filtering & "What Happens" Inspections
+  const [expandedPermKeys, setExpandedPermKeys] = useState<string[]>([]);
+  const [permRiskFilter, setPermRiskFilter] = useState<'ALL' | PermissionImpact['riskLevel']>('ALL');
+  const [permSearchQuery, setPermSearchQuery] = useState('');
+  const [showUserCapabilitySummary, setShowUserCapabilitySummary] = useState(true);
+
+  const togglePermExpand = (key: string) => {
+    setExpandedPermKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleExpandAllPermImpacts = () => {
+    if (expandedPermKeys.length > 0) {
+      setExpandedPermKeys([]);
+    } else {
+      setExpandedPermKeys(ALL_ACTION_KEYS);
+    }
+  };
+
+  const handleToggleModuleAll = (group: ModulePermissionGroup) => {
+    const groupKeys = group.actions.map((a) => a.key);
+    const allSelected = groupKeys.every((k) => employeePermissions.includes(k));
+
+    if (allSelected) {
+      setEmployeePermissions((prev) => prev.filter((k) => !groupKeys.includes(k)));
+    } else {
+      const newKeys = Array.from(new Set([...employeePermissions, ...groupKeys]));
+      setEmployeePermissions(newKeys);
+    }
+  };
+
+  const getBadgeVariant = (badgeType: ActionPermission['badge']) => {
+    switch (badgeType) {
+      case 'SCOPE':
+        return 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 dark:border-purple-800 font-bold';
+      case 'APPROVE':
+        return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800';
+      case 'CONFIG':
+        return 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800';
+      case 'CREATE':
+        return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800';
+      case 'EDIT':
+        return 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-300 dark:border-blue-800';
+      case 'DELETE':
+        return 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border-red-300 dark:border-red-800';
+      default:
+        return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700';
+    }
+  };
+
+  const getRiskBadgeVariant = (riskLevel: PermissionImpact['riskLevel']) => {
+    switch (riskLevel) {
+      case 'Safe':
+        return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800';
+      case 'Operational':
+        return 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-300 dark:border-blue-800';
+      case 'Managerial':
+        return 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 dark:border-purple-800';
+      case 'Sensitive':
+        return 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800';
+      case 'Admin & Policy':
+        return 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-300 dark:border-rose-800 font-bold';
+      case 'High-Risk':
+        return 'bg-red-100 text-red-800 dark:bg-red-950/80 dark:text-red-200 border-red-400 dark:border-red-700 font-bold';
+      default:
+        return 'bg-slate-50 text-slate-700 border-slate-300';
+    }
+  };
 
   // Edit Profile Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -712,19 +800,24 @@ export default function EmployeeDetailsPage() {
         </div>
       )}
 
-      {/* ─── TAB 2: PERMISSIONS & RBAC ACCESS (NEW TAB!) ─────────────────── */}
+      {/* ─── TAB 2: PERMISSIONS & RBAC ACCESS ────────────────────────────── */}
       {activeTab === 'permissions' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <div className="bg-card border border-border rounded-3xl p-6 md:p-8 space-y-6 shadow-xs">
             {/* Header */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-border">
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   <ShieldCheck className="h-5 w-5 text-indigo-500" />
-                  Assigned Employee Permissions & RBAC Access Map
-                </h3>
+                  <h3 className="text-base font-bold text-foreground">
+                    User Permissions: {employee.firstName} {employee.lastName}
+                  </h3>
+                  <Badge variant="outline" className="text-[10px] font-mono font-bold">
+                    {employee.employeeId}
+                  </Badge>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Review and toggle individual functional permissions granted to <strong>{employee.firstName} {employee.lastName}</strong>.
+                  Department Baseline: <strong>{employee.department?.name || 'General Department'}</strong>. Inspect what each permission unlocks to choose appropriate access rights.
                 </p>
               </div>
 
@@ -744,7 +837,7 @@ export default function EmployeeDetailsPage() {
             </div>
 
             {/* Quick Presets Bar */}
-            <div className="flex flex-wrap items-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="text-[10px] font-bold text-muted-foreground uppercase mr-1 flex items-center gap-1">
                 <Sparkles className="h-3 w-3 text-indigo-500" /> Presets:
               </span>
@@ -755,7 +848,7 @@ export default function EmployeeDetailsPage() {
                 onClick={() => setEmployeePermissions(DEFAULT_DEPARTMENT_PRESETS.HROps)}
                 className="h-7 text-[11px] font-semibold border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100"
               >
-                HR
+                HR Operations
               </Button>
               <Button
                 type="button"
@@ -782,7 +875,7 @@ export default function EmployeeDetailsPage() {
                 onClick={() => setEmployeePermissions(DEFAULT_DEPARTMENT_PRESETS.EmployeeStandard)}
                 className="h-7 text-[11px] font-semibold border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 bg-purple-50/50 dark:bg-purple-950/30 hover:bg-purple-100"
               >
-                Employee (Clockin / Timesheets / Leaves)
+                Standard Employee
               </Button>
               <Button
                 type="button"
@@ -816,51 +909,294 @@ export default function EmployeeDetailsPage() {
               </Button>
             </div>
 
-            {/* Categorized Permissions Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {ALL_PERMISSION_CATEGORIES.map((cat) => {
-                const CatIcon = cat.icon;
+            {/* ─── LIVE CAPABILITY SUMMARY FOR THIS USER ─────────────────────── */}
+            <div className="bg-muted/30 border border-border rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-border/80">
+                <div className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-indigo-500" />
+                  <h4 className="font-extrabold text-xs text-foreground uppercase tracking-wide">
+                    Live Access Summary for {employee.firstName}
+                  </h4>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleExpandAllPermImpacts}
+                    className="h-7 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 gap-1 hover:bg-indigo-50 dark:hover:bg-indigo-950"
+                  >
+                    <Info className="h-3 w-3" />
+                    {expandedPermKeys.length > 0 ? 'Hide Explanations' : 'Expand All "What Happens" Guides'}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setShowUserCapabilitySummary((prev) => !prev)}
+                    className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+                  >
+                    {showUserCapabilitySummary ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {showUserCapabilitySummary && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs animate-in fade-in duration-150">
+                  <div className="p-2.5 rounded-xl border border-border/80 bg-background space-y-1">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <Eye className="h-3 w-3 text-indigo-500" /> Visibility
+                    </span>
+                    <p className="font-bold text-foreground truncate">
+                      {employeePermissions.includes('scope.all')
+                        ? 'Company-Wide'
+                        : employeePermissions.includes('scope.department')
+                        ? 'Department'
+                        : employeePermissions.includes('scope.team')
+                        ? 'Direct Reports'
+                        : 'Self Only'}
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl border border-border/80 bg-background space-y-1">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <Clock className="h-3 w-3 text-emerald-500" /> Punch Clock
+                    </span>
+                    <p className="font-bold text-foreground">
+                      {employeePermissions.includes('attendance.clock') ? '✅ Can Clock In/Out' : '❌ Disabled'}
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl border border-border/80 bg-background space-y-1">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <Calendar className="h-3 w-3 text-blue-500" /> Leaves
+                    </span>
+                    <p className="font-bold text-foreground">
+                      {employeePermissions.includes('leave.apply') ? '✅ Can Apply' : '❌ Cannot Apply'}
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl border border-border/80 bg-background space-y-1">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <UserCheck className="h-3 w-3 text-purple-500" /> Approvals
+                    </span>
+                    <p className="font-bold text-foreground">
+                      {employeePermissions.includes('leave.approve')
+                        ? '✅ All Company'
+                        : employeePermissions.includes('leave.approve_team') || employeePermissions.includes('subordinates.leave')
+                        ? '✅ Team Reports'
+                        : '❌ None'}
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl border border-border/80 bg-background space-y-1">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <DollarSign className="h-3 w-3 text-amber-500" /> Salary Access
+                    </span>
+                    <p className="font-bold text-foreground">
+                      {employeePermissions.includes('payroll.process')
+                        ? '⚡ Can Run Payroll'
+                        : employeePermissions.includes('payroll.view_all')
+                        ? '👀 View All Salaries'
+                        : '🔒 Own Payslip Only'}
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl border border-border/80 bg-background space-y-1">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <Lock className="h-3 w-3 text-rose-500" /> Confidential
+                    </span>
+                    <p className="font-bold text-foreground">
+                      {employeePermissions.includes('employee_docs.view_confidential') ? '⚠️ High Security' : '🔒 Standard Only'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ─── SEARCH & RISK FILTER BAR ──────────────────────────────────── */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-foreground">Risk Level:</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['ALL', 'Safe', 'Operational', 'Managerial', 'Sensitive', 'Admin & Policy'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setPermRiskFilter(lvl)}
+                      className={`text-[10px] px-2.5 py-1 rounded-lg font-semibold border transition-all cursor-pointer ${
+                        permRiskFilter === lvl
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-muted/40 border-border text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={permSearchQuery}
+                  onChange={(e) => setPermSearchQuery(e.target.value)}
+                  placeholder="Search user permission or impact..."
+                  className="pl-8 h-8 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* ─── GRANULAR PERMISSION GROUPS ────────────────────────────────── */}
+            <div className="space-y-6">
+              {GRANULAR_PERMISSION_GROUPS.map((group) => {
+                const groupActions = group.actions.filter((a) => {
+                  const impact = getPermissionImpact(a.key);
+                  if (permRiskFilter !== 'ALL' && impact.riskLevel !== permRiskFilter) {
+                    return false;
+                  }
+                  if (!permSearchQuery.trim()) return true;
+                  const q = permSearchQuery.toLowerCase();
+                  return (
+                    a.name.toLowerCase().includes(q) ||
+                    a.key.toLowerCase().includes(q) ||
+                    a.description.toLowerCase().includes(q) ||
+                    impact.whatHappens.toLowerCase().includes(q)
+                  );
+                });
+
+                if (groupActions.length === 0) return null;
+
+                const groupKeys = group.actions.map((a) => a.key);
+                const allSelected = groupKeys.every((k) => employeePermissions.includes(k));
+
                 return (
-                  <div key={cat.category} className="p-5 rounded-2xl bg-muted/30 border border-border space-y-3">
-                    <div className="flex items-center gap-2 text-foreground font-bold text-xs border-b border-border/80 pb-2">
-                      <CatIcon className="h-4 w-4 text-indigo-500" />
-                      <h4>{cat.category}</h4>
+                  <div key={group.moduleKey} className="bg-card border border-border rounded-2xl p-5 shadow-xs space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-border">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-extrabold text-sm text-foreground">{group.moduleName}</h4>
+                          <Badge variant="secondary" className="text-[9px] font-mono">
+                            {group.category}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">{group.description}</p>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleToggleModuleAll(group)}
+                        className="h-7 text-xs font-semibold gap-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-600 dark:text-indigo-400"
+                      >
+                        {allSelected ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
+                        {allSelected ? 'Deselect Module' : 'Select All'}
+                      </Button>
                     </div>
 
-                    <div className="space-y-2">
-                      {cat.items.map((item) => {
-                        const isGranted = employeePermissions.includes(item.code);
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {groupActions.map((action) => {
+                        const isGranted = employeePermissions.includes(action.key);
+                        const impact = getPermissionImpact(action.key);
+                        const isExpanded = expandedPermKeys.includes(action.key);
+
                         return (
                           <div
-                            key={item.code}
-                            onClick={() => handleTogglePermission(item.code)}
-                            className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                            key={action.key}
+                            className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
                               isGranted
-                                ? 'bg-emerald-500/10 border-emerald-500/30 text-foreground'
-                                : 'bg-background border-border/60 text-muted-foreground hover:border-border'
+                                ? 'bg-indigo-50/40 dark:bg-indigo-950/20 border-indigo-300 dark:border-indigo-800/80 shadow-xs'
+                                : 'bg-card border-border hover:bg-muted/30 opacity-75'
                             }`}
                           >
-                            <div className="space-y-0.5 min-w-0 pr-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-foreground">{item.label}</span>
-                                <code className="text-[10px] font-mono text-indigo-500 bg-indigo-500/10 px-1.5 py-0.5 rounded">
-                                  {item.code}
-                                </code>
+                            <div className="flex items-start gap-3">
+                              <div
+                                onClick={() => handleTogglePermission(action.key)}
+                                className="pt-0.5 shrink-0 cursor-pointer"
+                                title={isGranted ? 'Click to revoke' : 'Click to grant'}
+                              >
+                                {isGranted ? (
+                                  <CheckCircle2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                                ) : (
+                                  <Circle className="h-4 w-4 text-muted-foreground" />
+                                )}
                               </div>
-                              <p className="text-[11px] text-muted-foreground truncate">{item.description}</p>
+
+                              <div className="space-y-1 min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    onClick={() => handleTogglePermission(action.key)}
+                                    className="font-bold text-xs text-foreground truncate cursor-pointer hover:underline"
+                                  >
+                                    {action.name}
+                                  </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${getBadgeVariant(action.badge)}`}>
+                                      {action.badge}
+                                    </span>
+                                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${getRiskBadgeVariant(impact.riskLevel)}`}>
+                                      {impact.riskLevel}
+                                    </span>
+                                  </div>
+                                </div>
+                                <p className="text-[11px] text-muted-foreground leading-relaxed">{action.description}</p>
+                                <div className="flex items-center justify-between pt-1">
+                                  <p className="text-[9px] text-muted-foreground font-mono">Key: {action.key}</p>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      togglePermExpand(action.key);
+                                    }}
+                                    className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Info className="h-3 w-3" />
+                                    <span>{isExpanded ? 'Hide Impact' : 'What Happens If Enabled?'}</span>
+                                    {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                  </button>
+                                </div>
+                              </div>
                             </div>
 
-                            <div className="shrink-0">
-                              {isGranted ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded-full border border-emerald-500/40">
-                                  <Check className="h-3 w-3" /> Granted
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border">
-                                  <Lock className="h-3 w-3" /> Restricted
-                                </span>
-                              )}
-                            </div>
+                            {/* Collapsible "What Happens When Enabled" Panel */}
+                            {isExpanded && (
+                              <div className="mt-3 pt-3 border-t border-border/80 space-y-2.5 text-xs bg-muted/50 p-3 rounded-lg animate-in fade-in duration-150">
+                                <div>
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                                    <Zap className="h-3 w-3 text-amber-500" /> What Happens When Enabled:
+                                  </span>
+                                  <p className="text-[11px] font-medium text-foreground mt-0.5 leading-snug">
+                                    {impact.whatHappens}
+                                  </p>
+                                </div>
+
+                                <div>
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                                    <Unlock className="h-3 w-3 text-emerald-500" /> Unlocked Features & UI:
+                                  </span>
+                                  <div className="flex flex-wrap gap-1 mt-1">
+                                    {impact.unlockedFeatures.map((feat, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="text-[10px] px-2 py-0.5 rounded-md bg-background border border-border font-medium text-foreground"
+                                      >
+                                        {feat}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/50 text-[10px]">
+                                  <div>
+                                    <span className="text-muted-foreground">Data Scope: </span>
+                                    <strong className="text-foreground">{impact.scope}</strong>
+                                  </div>
+                                  <div>
+                                    <span className="text-muted-foreground">Best For: </span>
+                                    <strong className="text-indigo-600 dark:text-indigo-400">{impact.recommendedFor}</strong>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}

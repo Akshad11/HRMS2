@@ -112,7 +112,7 @@ export class EmployeeDocumentController {
   }
 
   @Get(':id/download')
-  @Permissions('employee_docs.download')
+  @Permissions('employee_docs.download', 'documents.view', 'legal.manage', 'legal.contracts')
   async downloadDocument(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -125,7 +125,7 @@ export class EmployeeDocumentController {
   }
 
   @Post()
-  @Permissions('employee_docs.upload')
+  @Permissions('employee_docs.upload', 'documents.upload', 'legal.manage', 'legal.contracts')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
   async createDocument(
     @CurrentUser() user: any,
@@ -140,7 +140,7 @@ export class EmployeeDocumentController {
   }
 
   @Patch(':id/verify')
-  @Permissions('employee_docs.verify')
+  @Permissions('employee_docs.verify', 'legal.manage', 'hr.manage')
   async verifyDocument(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -167,7 +167,7 @@ export class EmployeeDocumentController {
   }
 
   @Delete(':id')
-  @Permissions('employee_docs.delete')
+  @Permissions('employee_docs.delete', 'documents.delete', 'legal.manage')
   async deleteDocument(
     @CurrentUser() user: any,
     @Param('id') id: string,

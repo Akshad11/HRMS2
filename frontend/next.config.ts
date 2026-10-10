@@ -8,7 +8,7 @@ loadEnvConfig(process.cwd());
 
 const backendInternalUrl =
   process.env.BACKEND_INTERNAL_URL?.replace(/\/+$/, "") ||
-  "http://localhost:5000";
+  (process.env.NODE_ENV === "production" ? "http://backend:5000" : "http://localhost:5000");
 
 const destination = backendInternalUrl.endsWith("/api/v1")
   ? `${backendInternalUrl}/:path*`

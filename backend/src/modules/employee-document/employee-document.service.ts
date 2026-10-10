@@ -736,6 +736,20 @@ export class EmployeeDocumentService {
       });
       perms.push(...rolePerms.map((rp) => rp.permission.code));
     }
+
+    // Include Department permissions assigned to the Employee
+    try {
+      const emp = await this.db.employee.findFirst({
+        where: { userId },
+        include: { department: true },
+      });
+      if (emp?.department?.permissions && Array.isArray(emp.department.permissions)) {
+        perms.push(...(emp.department.permissions as string[]));
+      }
+    } catch {
+      // Fallback if employee record or department is unlinked
+    }
+
     return perms;
   }
 }

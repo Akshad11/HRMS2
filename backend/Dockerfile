@@ -42,9 +42,10 @@ RUN sed -i 's/\r$//' docker-entrypoint.sh && \
     chmod +x docker-entrypoint.sh && \
     chown nestjs:nodejs docker-entrypoint.sh
 
-# Create runtime directories and set ownership of /app to nestjs user
-RUN mkdir -p /app/data /app/uploads && \
-    chown -R nestjs:nodejs /app
+# Create runtime directories and set ownership to nestjs user
+RUN mkdir -p /app/data /app/uploads /app/logs && \
+    chown -R nestjs:nodejs /app/data /app/uploads /app/logs && \
+    chown nestjs:nodejs /app
 
 USER nestjs
 

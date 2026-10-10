@@ -1,4 +1,6 @@
 import { Department } from '@/services/CompanyApiService';
+export { getPermissionImpact, PERMISSION_IMPACT_MAP } from './permission-impacts';
+export type { PermissionImpact } from './permission-impacts';
 
 export interface ActionPermission {
   key: string;
@@ -625,11 +627,19 @@ export const DEFAULT_DEPARTMENT_PRESETS: Record<string, string[]> = {
     'attendance.configure',
     'recruitment.view',
     'recruitment.manage',
+    // Company Document Vault
     'documents.view',
     'documents.upload',
     'documents.manage',
     'documents.groups.manage',
     'documents.delete',
+    // Personnel Dossiers & Lifecycle Documents
+    'employee_docs.view',
+    'employee_docs.view_confidential',
+    'employee_docs.upload',
+    'employee_docs.verify',
+    'employee_docs.download',
+    'employee_docs.delete',
     'helpdesk.manage',
     'performance.view',
     'training.view',
@@ -654,11 +664,18 @@ export const DEFAULT_DEPARTMENT_PRESETS: Record<string, string[]> = {
     // Legal Rights
     'legal.contracts',
     'legal.manage',
+    // Company Document Vault
     'documents.view',
     'documents.upload',
     'documents.manage',
     'documents.groups.manage',
     'documents.delete',
+    // Employee Dossiers, Contracts, NDAs & Compliance Files
+    'employee_docs.view',
+    'employee_docs.view_confidential',
+    'employee_docs.upload',
+    'employee_docs.verify',
+    'employee_docs.download',
     'employees.view_all',
     'organization.view',
     // Email Automation
@@ -882,6 +899,30 @@ export function checkPermission(userPermissions: string[], permission: string): 
     return (
       cleanUserPerms.has('documents.upload') ||
       cleanUserPerms.has('documents.manage') ||
+      cleanUserPerms.has('employee_docs.upload') ||
+      cleanUserPerms.has('legal.manage') ||
+      cleanUserPerms.has('legal.contracts') ||
+      cleanUserPerms.has('hr.manage')
+    );
+  }
+
+  if (target === 'employee_docs.upload') {
+    return (
+      cleanUserPerms.has('employee_docs.upload') ||
+      cleanUserPerms.has('documents.upload') ||
+      cleanUserPerms.has('legal.manage') ||
+      cleanUserPerms.has('legal.contracts') ||
+      cleanUserPerms.has('hr.manage')
+    );
+  }
+
+  if (target === 'employee_docs.view') {
+    return (
+      cleanUserPerms.has('employee_docs.view') ||
+      cleanUserPerms.has('employee_docs.view_confidential') ||
+      cleanUserPerms.has('documents.view') ||
+      cleanUserPerms.has('legal.manage') ||
+      cleanUserPerms.has('legal.contracts') ||
       cleanUserPerms.has('hr.manage')
     );
   }
