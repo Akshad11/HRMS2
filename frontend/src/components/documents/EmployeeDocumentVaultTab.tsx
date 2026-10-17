@@ -106,6 +106,18 @@ const CATEGORY_MAP: Record<string, { label: string; subCategories: string[] }> =
     label: 'Legal & Compliance',
     subCategories: ['Statutory Declaration', 'Dispute Resolution Record', 'Code of Conduct Acknowledgment'],
   },
+  POLICY: {
+    label: 'Company Policies & Acknowledged Handbooks',
+    subCategories: [
+      'Signed Company Policy Acknowledgment',
+      'Employee Handbook Signature Page',
+      'Information Security Policy Sign-off',
+      'Code of Ethics & Conduct Agreement',
+      'Remote Work & IT Equipment Policy',
+      'Workplace Safety & Compliance Acceptance',
+      'Anti-Harassment & Diversity Policy Agreement',
+    ],
+  },
 };
 
 export function EmployeeDocumentVaultTab() {

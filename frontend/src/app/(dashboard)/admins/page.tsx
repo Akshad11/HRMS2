@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
+import { CopyableEmail } from '@/components/shared/CopyableEmail';
 import { TenantService } from '@/services/TenantService';
 
 import { Badge } from '@/components/ui/badge';
@@ -67,12 +68,7 @@ export default function AdminsPage() {
     {
       key: 'email',
       header: 'Email Address',
-      cell: (row) => (
-        <span className="text-muted-foreground flex items-center gap-1">
-          <Mail className="h-3.5 w-3.5" />
-          {row.email}
-        </span>
-      ),
+      cell: (row) => <CopyableEmail email={row.email} />,
     },
     {
       key: 'tenantName',

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
+import { CopyableEmail } from '@/components/shared/CopyableEmail';
 import { CompanyApiService, Employee, Department, Designation, Branch } from '@/services/CompanyApiService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -201,10 +202,7 @@ export default function EmployeesPage() {
       header: 'Contact',
       cell: (row) => (
         <div className="space-y-0.5 text-xs">
-          <p className="text-foreground font-medium flex items-center gap-1.5">
-            <Mail className="h-3 w-3 text-muted-foreground" />
-            {row.email}
-          </p>
+          <CopyableEmail email={row.email} textClassName="text-foreground font-medium" />
           {row.phone && (
             <p className="text-muted-foreground text-[10px] flex items-center gap-1.5">
               <Phone className="h-2.5 w-2.5 text-muted-foreground" />

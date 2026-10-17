@@ -485,7 +485,18 @@ export class CompanyController {
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.companyService.createDocument(tenantId, body);
+    return this.companyService.createDocument(tenantId, body, user?.id);
+  }
+
+  @Put('documents/:id')
+  async updateDocument(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateDocument(tenantId, id, body);
   }
 
   @Delete('documents/:id')

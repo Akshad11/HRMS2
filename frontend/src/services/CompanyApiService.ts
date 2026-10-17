@@ -152,10 +152,25 @@ export interface Asset {
 export interface DocumentItem {
   id: string;
   title: string;
+  description?: string;
   category: string;
   fileUrl: string;
   fileSize: string;
-  employee?: { firstName: string; lastName: string };
+  visibilityScope?: 'ALL' | 'TARGETED' | string;
+  status?: 'PUBLISHED' | 'DRAFT' | 'ARCHIVED' | string;
+  confidentialityLevel?: 'PUBLIC' | 'INTERNAL_ONLY' | 'CONFIDENTIAL' | 'STRICTLY_CONFIDENTIAL';
+  targetDepartment?: string;
+  requiresAcknowledgment?: boolean;
+  watermarkEnabled?: boolean;
+  restrictDownload?: boolean;
+  version?: string;
+  effectiveDate?: string;
+  expiresAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  employee?: { id?: string; firstName: string; lastName: string; employeeId?: string; email?: string };
+  uploadedBy?: { id: string; email: string };
+  targets?: any[];
 }
 
 export interface JobOpening {
@@ -399,6 +414,11 @@ export class CompanyApiService {
 
   static async createDocument(dto: any): Promise<DocumentItem> {
     const response = await apiClient.post<DocumentItem>('/company/documents', dto);
+    return response.data;
+  }
+
+  static async updateDocument(id: string, dto: any): Promise<DocumentItem> {
+    const response = await apiClient.put<DocumentItem>(`/company/documents/${id}`, dto);
     return response.data;
   }
 

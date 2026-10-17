@@ -945,21 +945,119 @@ export class CompanyService {
     const tenantId = await this.getValidTenantId(tenantIdInput);
     if (!tenantId) return [];
     return this.prisma.document.findMany({
-      where: { tenantId },
-      include: { employee: true },
+      where: { tenantId, deletedAt: null },
+      include: {
+        employee: true,
+        uploadedBy: { select: { id: true, email: true } },
+        targets: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async createDocument(tenantId: string, dto: any) {
-    return this.prisma.document.create({
+  async createDocument(tenantIdInput: string, dto: any, uploadedById?: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) {
+      throw new BadRequestException('Invalid tenant ID');
+    }
+
+    let validUploaderId: string | null = null;
+    if (uploadedById && isUuid(uploadedById)) {
+      const u = await this.prisma.user.findUnique({ where: { id: uploadedById }, select: { id: true } });
+      if (u) validUploaderId = u.id;
+    }
+
+    let validEmployeeId: string | null = null;
+    if (dto.employeeId && typeof dto.employeeId === 'string' && isUuid(dto.employeeId.trim())) {
+      const emp = await this.prisma.employee.findUnique({ where: { id: dto.employeeId.trim() }, select: { id: true } });
+      if (emp) validEmployeeId = emp.id;
+    }
+
+    let validExpiresAt: Date | null = null;
+    if (dto.expiresAt && typeof dto.expiresAt === 'string' && dto.expiresAt.trim() !== '') {
+      const parsed = new Date(dto.expiresAt);
+      if (!isNaN(parsed.getTime())) {
+        validExpiresAt = parsed;
+      }
+    }
+
+    const doc = await this.prisma.document.create({
       data: {
         tenantId,
         title: dto.title,
-        category: dto.category || 'Policy',
+        description: dto.description || null,
+        category: (dto.category || 'POLICY').toUpperCase(),
         fileUrl: dto.fileUrl || '/docs/sample.pdf',
         fileSize: dto.fileSize || '1.2 MB',
-        employeeId: dto.employeeId || null,
+        visibilityScope: dto.visibilityScope || (validEmployeeId ? 'TARGETED' : 'ALL'),
+        status: dto.status || 'PUBLISHED',
+        employeeId: validEmployeeId,
+        uploadedById: validUploaderId,
+        expiresAt: validExpiresAt,
+      },
+      include: {
+        employee: true,
+        uploadedBy: { select: { id: true, email: true } },
+      },
+    });
+
+    // If targeted to a specific employee, record DocumentTarget
+    if (validEmployeeId) {
+      await this.prisma.documentTarget.upsert({
+        where: {
+          documentId_targetType_targetId: {
+            documentId: doc.id,
+            targetType: 'EMPLOYEE',
+            targetId: validEmployeeId,
+          },
+        },
+        create: {
+          documentId: doc.id,
+          targetType: 'EMPLOYEE',
+          targetId: validEmployeeId,
+        },
+        update: {},
+      }).catch(() => {});
+    }
+
+    // If targeted to a department, record DocumentTarget
+    if (dto.targetDepartmentId && typeof dto.targetDepartmentId === 'string' && isUuid(dto.targetDepartmentId.trim())) {
+      await this.prisma.documentTarget.upsert({
+        where: {
+          documentId_targetType_targetId: {
+            documentId: doc.id,
+            targetType: 'DEPARTMENT',
+            targetId: dto.targetDepartmentId.trim(),
+          },
+        },
+        create: {
+          documentId: doc.id,
+          targetType: 'DEPARTMENT',
+          targetId: dto.targetDepartmentId.trim(),
+        },
+        update: {},
+      }).catch(() => {});
+    }
+
+    return doc;
+  }
+
+  async updateDocument(tenantId: string, id: string, dto: any) {
+    return this.prisma.document.update({
+      where: { id },
+      data: {
+        title: dto.title !== undefined ? dto.title : undefined,
+        description: dto.description !== undefined ? dto.description : undefined,
+        category: dto.category !== undefined ? dto.category.toUpperCase() : undefined,
+        status: dto.status !== undefined ? dto.status : undefined,
+        visibilityScope: dto.visibilityScope !== undefined ? dto.visibilityScope : undefined,
+        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
+        fileUrl: dto.fileUrl !== undefined ? dto.fileUrl : undefined,
+        fileSize: dto.fileSize !== undefined ? dto.fileSize : undefined,
+      },
+      include: {
+        employee: true,
+        uploadedBy: { select: { id: true, email: true } },
       },
     });
   }

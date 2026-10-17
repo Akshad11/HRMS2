@@ -9,6 +9,7 @@ export enum DocumentCategory {
   EXIT_OFFBOARDING = 'EXIT_OFFBOARDING',
   PERFORMANCE_COMPLIANCE = 'PERFORMANCE_COMPLIANCE',
   LEGAL = 'LEGAL',
+  POLICY = 'POLICY',
 }
 
 export enum ConfidentialityLevel {

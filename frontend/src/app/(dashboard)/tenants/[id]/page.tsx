@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { Tabs } from '@/components/shared/Tabs';
 import { MetricCard } from '@/components/shared/MetricCard';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
+import { CopyableEmail } from '@/components/shared/CopyableEmail';
 import { useTenant, useUpdateTenantMutation, useCreateTenantAdminMutation, useResetTenantAdminPasswordMutation, useAuditLogs } from '@/hooks/queries';
 import { Tenant } from '@/services/TenantService';
 import { AuditLog } from '@/services/AuditService';
@@ -319,12 +320,7 @@ export default function TenantDetailsPage() {
     {
       key: 'email',
       header: 'Email Address',
-      cell: (row) => (
-        <span className="text-muted-foreground flex items-center gap-1 font-mono text-xs">
-          <Mail className="h-3.5 w-3.5" />
-          {row.email}
-        </span>
-      ),
+      cell: (row) => <CopyableEmail email={row.email} />,
     },
     {
       key: 'role',

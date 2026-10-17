@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="HRMS2 Endpoint Verification Suite" tests="50" failures="0" errors="0" time="0.998">
+  <testsuite name="Authentication &amp; Identity Endpoints" tests="6" failures="0" errors="0" time="0.331">
+    <testcase classname="Authentication &amp; Identity Endpoints" name="POST /api/v1/auth/login - Admin Login" time="0.141">
+    </testcase>
+    <testcase classname="Authentication &amp; Identity Endpoints" name="POST /api/v1/auth/login - Employee Login" time="0.062">
+    </testcase>
+    <testcase classname="Authentication &amp; Identity Endpoints" name="POST /api/v1/auth/login - Super Admin Login" time="0.058">
+    </testcase>
+    <testcase classname="Authentication &amp; Identity Endpoints" name="POST /api/v1/auth/login - Invalid Password Rejection (401)" time="0.054">
+    </testcase>
+    <testcase classname="Authentication &amp; Identity Endpoints" name="GET /api/v1/auth/me - Protected Profile retrieval" time="0.012">
+    </testcase>
+    <testcase classname="Authentication &amp; Identity Endpoints" name="GET /api/v1/auth/me - Missing Bearer Token Rejection (401)" time="0.003">
+    </testcase>
+  </testsuite>
+  <testsuite name="File Storage &amp; Binary Upload Endpoints" tests="3" failures="0" errors="0" time="0.018">
+    <testcase classname="File Storage &amp; Binary Upload Endpoints" name="POST /api/v1/files/upload - Multipart File Upload (PDF)" time="0.009">
+    </testcase>
+    <testcase classname="File Storage &amp; Binary Upload Endpoints" name="POST /api/v1/files/upload - Missing File Field Validation (400)" time="0.005">
+    </testcase>
+    <testcase classname="File Storage &amp; Binary Upload Endpoints" name="GET /api/v1/files/download/* - Direct Binary Stream Download" time="0.004">
+    </testcase>
+  </testsuite>
+  <testsuite name="Company Policies &amp; Governance Endpoints" tests="4" failures="0" errors="0" time="0.077">
+    <testcase classname="Company Policies &amp; Governance Endpoints" name="GET /api/v1/company/documents - List Company Policies" time="0.014">
+    </testcase>
+    <testcase classname="Company Policies &amp; Governance Endpoints" name="POST /api/v1/company/documents - Create Policy with DRM &amp; Watermarking" time="0.020">
+    </testcase>
+    <testcase classname="Company Policies &amp; Governance Endpoints" name="PUT /api/v1/company/documents/:id - Update Document Properties" time="0.014">
+    </testcase>
+    <testcase classname="Company Policies &amp; Governance Endpoints" name="DELETE /api/v1/company/documents/:id - Archive Company Document" time="0.028">
+    </testcase>
+  </testsuite>
+  <testsuite name="Portal Document Vault &amp; Targeting Endpoints" tests="4" failures="0" errors="0" time="0.061">
+    <testcase classname="Portal Document Vault &amp; Targeting Endpoints" name="GET /api/v1/portal/documents - Fetch Employee Accessible Vault" time="0.021">
+    </testcase>
+    <testcase classname="Portal Document Vault &amp; Targeting Endpoints" name="POST /api/v1/portal/documents - Publish Company-Wide (ALL) Document" time="0.025">
+    </testcase>
+    <testcase classname="Portal Document Vault &amp; Targeting Endpoints" name="POST /api/v1/portal/documents - Reject TARGETED with 0 Targets (400)" time="0.005">
+    </testcase>
+    <testcase classname="Portal Document Vault &amp; Targeting Endpoints" name="GET /api/v1/portal/documents/:id/download - Document Download Resolution" time="0.009">
+    </testcase>
+  </testsuite>
+  <testsuite name="Document Target Groups Endpoints" tests="4" failures="0" errors="0" time="0.073">
+    <testcase classname="Document Target Groups Endpoints" name="GET /api/v1/portal/documents/groups - List Target Groups" time="0.007">
+    </testcase>
+    <testcase classname="Document Target Groups Endpoints" name="POST /api/v1/portal/documents/groups - Create Target Group" time="0.022">
+    </testcase>
+    <testcase classname="Document Target Groups Endpoints" name="PUT /api/v1/portal/documents/groups/:id - Update Target Group" time="0.024">
+    </testcase>
+    <testcase classname="Document Target Groups Endpoints" name="DELETE /api/v1/portal/documents/groups/:id - Archive Target Group" time="0.018">
+    </testcase>
+  </testsuite>
+  <testsuite name="Employee Dossiers &amp; Verification Pipeline Endpoints" tests="7" failures="0" errors="0" time="0.201">
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="GET /api/v1/employee-documents - List All Employee Dossiers" time="0.027">
+    </testcase>
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="GET /api/v1/employee-documents/stats/overview - Dossier Vault Metrics" time="0.017">
+    </testcase>
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="POST /api/v1/employee-documents - Create Personnel Dossier Record" time="0.041">
+    </testcase>
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="GET /api/v1/employee-documents/:id - Fetch Dossier Details" time="0.027">
+    </testcase>
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="PATCH /api/v1/employee-documents/:id/verify - Approve Document (VERIFIED)" time="0.028">
+    </testcase>
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="POST /api/v1/employee-documents/:id/acknowledge - Employee Acknowledgment" time="0.022">
+    </testcase>
+    <testcase classname="Employee Dossiers &amp; Verification Pipeline Endpoints" name="DELETE /api/v1/employee-documents/:id - Soft Delete Dossier Record" time="0.023">
+    </testcase>
+  </testsuite>
+  <testsuite name="Multi-Tenancy &amp; Authorization Boundaries" tests="4" failures="0" errors="0" time="0.041">
+    <testcase classname="Multi-Tenancy &amp; Authorization Boundaries" name="Security: Cross-Tenant Header Forgery Rejection" time="0.009">
+    </testcase>
+    <testcase classname="Multi-Tenancy &amp; Authorization Boundaries" name="Security: Cross-Employee Dossier Acknowledgment Rejection (403)" time="0.019">
+    </testcase>
+    <testcase classname="Multi-Tenancy &amp; Authorization Boundaries" name="Security: Non-existent UUID Document Download Rejection" time="0.007">
+    </testcase>
+    <testcase classname="Multi-Tenancy &amp; Authorization Boundaries" name="Security: Employee Access Denial to System Settings (403)" time="0.005">
+    </testcase>
+  </testsuite>
+  <testsuite name="Tenant Core System Resource Endpoints" tests="18" failures="0" errors="0" time="0.195">
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/dashboard/stats - Company Executive Dashboard Metrics" time="0.016">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/employees - Company Employees Directory" time="0.013">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/organization/departments - Company Departments" time="0.009">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/organization/designations - Company Designations" time="0.009">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/organization/branches - Company Branches" time="0.009">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/assets - Hardware &amp; Digital Assets" time="0.009">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/attendance - Daily Attendance Ledger" time="0.010">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/leave - Leave Requests &amp; Approvals" time="0.006">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/holidays - Company Holiday Calendar" time="0.008">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/shifts - Work Shifts &amp; Rosters" time="0.007">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/payroll/config - Payroll Configuration" time="0.009">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/company/recruitment/jobs - Recruitment Job Openings" time="0.008">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/roles - Roles Registry" time="0.021">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/permissions - Permissions Manifest" time="0.013">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/tenants - Tenants Registry" time="0.021">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/system/settings - Super Admin Global Settings" time="0.015">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/health/liveness - System Liveness Probe" time="0.004">
+    </testcase>
+    <testcase classname="Tenant Core System Resource Endpoints" name="GET /api/v1/health/readiness - System Readiness Probe" time="0.007">
+    </testcase>
+  </testsuite>
+</testsuites>

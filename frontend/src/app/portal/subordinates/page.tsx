@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { PortalApiService } from '@/services/PortalApiService';
+import { CopyableEmail } from '@/components/shared/CopyableEmail';
 import {
   Users,
   Clock,
@@ -407,9 +408,7 @@ export default function PortalSubordinatesPage() {
                       {/* Details & Status */}
                       <div className="border-t border-border/40 pt-3 space-y-2 text-xs">
                         <div className="flex items-center justify-between text-muted-foreground">
-                          <span className="flex items-center gap-1.5">
-                            <Mail className="h-3.5 w-3.5" /> {sub.email}
-                          </span>
+                          <CopyableEmail email={sub.email} />
                         </div>
                         {sub.phone && (
                           <div className="flex items-center justify-between text-muted-foreground">

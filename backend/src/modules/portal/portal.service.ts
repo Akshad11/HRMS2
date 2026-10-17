@@ -907,7 +907,7 @@ export class PortalService {
     };
 
     if (params?.category && params.category !== 'ALL' && params.category !== 'All') {
-      where.category = params.category;
+      where.category = { equals: params.category, mode: 'insensitive' };
     }
 
     if (params?.status) {

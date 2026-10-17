@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { HasPermission } from '@/components/shared/PermissionGuard';
+import { CopyableEmail } from '@/components/shared/CopyableEmail';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useUserStore } from '@/stores/useUserStore';
 import { useNotificationStore } from '@/stores/useNotificationStore';
@@ -395,9 +396,9 @@ function EmployeeDirectoryContent() {
                           </div>
                         </Link>
                       </td>
-                      <td className="p-3.5 font-mono text-[11px]">
-                        <p className="text-indigo-300 font-bold">{emp.employeeId}</p>
-                        <p className="text-slate-400 text-[10px]">{emp.email}</p>
+                      <td className="p-3.5 font-mono text-[11px]" onClick={(e) => e.stopPropagation()}>
+                        <p className="text-indigo-300 font-bold select-text cursor-text">{emp.employeeId}</p>
+                        <CopyableEmail email={emp.email} showIcon={false} textClassName="text-slate-400 text-[10px]" />
                       </td>
                       <td className="p-3.5">{emp.department?.name || 'Unassigned'}</td>
                       <td className="p-3.5">{emp.designation?.title || 'General Employee'}</td>
