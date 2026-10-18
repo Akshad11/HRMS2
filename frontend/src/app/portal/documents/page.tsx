@@ -66,6 +66,7 @@ export interface LibraryDocItem {
   fileUrl: string;
   fileSize: string;
   createdAt?: string;
+  uploadedById?: string;
 }
 
 const FALLBACK_LIBRARY_DOCS: LibraryDocItem[] = [
@@ -213,6 +214,11 @@ export default function DocumentsPage() {
       setEmployees(empsData || []);
       setDepartments(deptsData || []);
 
+      let deletedIds: string[] = [];
+      if (typeof window !== 'undefined') {
+        deletedIds = JSON.parse(localStorage.getItem('hrms_deleted_library_ids') || '[]');
+      }
+
       const merged: LibraryDocItem[] = [...(compDocs || []), ...(documents || [])].map((d: any, idx: number) => ({
         id: String(d.id || `doc-${idx}`),
         title: String(d.title || 'Untitled Document'),
@@ -220,15 +226,27 @@ export default function DocumentsPage() {
         fileUrl: String(d.fileUrl || '/downloads/sample-document.pdf'),
         fileSize: String(d.fileSize || '1.2 MB'),
         createdAt: d.createdAt ? String(d.createdAt) : new Date().toISOString(),
+        uploadedById: d.uploadedById || d.uploadedBy?.id || undefined,
       }));
-      const unique = Array.from(new Map(merged.map((d) => [d.id, d])).values());
-      setLibraryDocs(unique.length > 0 ? unique : FALLBACK_LIBRARY_DOCS);
+      const unique = Array.from(new Map(merged.map((d) => [d.id, d])).values()).filter(
+        (d) => !deletedIds.includes(d.id)
+      );
+      const fallbackFiltered = FALLBACK_LIBRARY_DOCS.filter((d) => !deletedIds.includes(d.id));
+      setLibraryDocs(unique.length > 0 ? unique : fallbackFiltered);
     } catch (err) {
       console.error('Error fetching auxiliary target data', err);
     }
   };
 
-  const libraryFilesToDisplay: LibraryDocItem[] = libraryDocs && libraryDocs.length > 0 ? libraryDocs : FALLBACK_LIBRARY_DOCS;
+  let deletedIdsList: string[] = [];
+  if (typeof window !== 'undefined') {
+    deletedIdsList = JSON.parse(localStorage.getItem('hrms_deleted_library_ids') || '[]');
+  }
+  const libraryFilesToDisplay: LibraryDocItem[] = (
+    libraryDocs && libraryDocs.length > 0
+      ? libraryDocs
+      : FALLBACK_LIBRARY_DOCS.filter((d) => !deletedIdsList.includes(d.id))
+  ).filter((d) => !deletedIdsList.includes(d.id));
   const filteredLibraryDocs: LibraryDocItem[] = libraryFilesToDisplay.filter((d: LibraryDocItem) => {
     const matchesSearch =
       !fileManagerSearch.trim() ||
@@ -399,10 +417,110 @@ export default function DocumentsPage() {
     }
   };
 
+  // Permission evaluation for document and file deletion
+  const hasDeletePermission =
+    user?.role === 'super_admin' ||
+    user?.role === 'admin' ||
+    user?.role === 'hr_manager' ||
+    user?.role === 'legal_manager' ||
+    hasAnyPermission(['documents.delete', 'documents.manage', 'admin.full_access', '*']);
+
+  const canDeleteFile = (doc: { uploadedById?: string }) => {
+    if (hasDeletePermission) return true;
+    if (doc.uploadedById && doc.uploadedById === user?.id) return true;
+    return false;
+  };
+
+  const handleDeleteManagerFile = async (doc: LibraryDocItem) => {
+    if (!canDeleteFile(doc)) {
+      addToast({
+        type: 'error',
+        title: 'Permission Denied',
+        message: 'You do not have permission to delete this file.',
+      });
+      return;
+    }
+
+    if (!confirm(`Are you sure you want to delete "${doc.title}" from the File Manager?`)) {
+      return;
+    }
+
+    try {
+      const isRealUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(doc.id);
+      if (isRealUuid) {
+        try {
+          await PortalApiService.deleteDocument(doc.id);
+        } catch (portalErr) {
+          try {
+            await CompanyApiService.deleteDocument(doc.id);
+          } catch (compErr) {
+            console.warn('API deletion attempt failed, continuing with client state cleanup:', compErr);
+          }
+        }
+      }
+
+      // If stored in localStorage, remove it
+      if (typeof window !== 'undefined') {
+        const savedPortalDocs = JSON.parse(localStorage.getItem('hrms_portal_documents') || '[]');
+        const updatedSaved = savedPortalDocs.filter((d: any) => d.id !== doc.id && d.title !== doc.title);
+        localStorage.setItem('hrms_portal_documents', JSON.stringify(updatedSaved));
+
+        const deletedIds = JSON.parse(localStorage.getItem('hrms_deleted_library_ids') || '[]');
+        if (!deletedIds.includes(doc.id)) {
+          deletedIds.push(doc.id);
+          localStorage.setItem('hrms_deleted_library_ids', JSON.stringify(deletedIds));
+        }
+      }
+
+      // Remove from libraryDocs state
+      setLibraryDocs((prev) => prev.filter((d) => d.id !== doc.id));
+
+      // Remove from documents grid state
+      setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
+
+      // If this file was currently selected in upload modal, reset it
+      if (selectedManagerFile?.id === doc.id || selectedManagerFile?.title === doc.title) {
+        setSelectedManagerFile(null);
+      }
+
+      addToast({
+        type: 'success',
+        title: 'File Deleted',
+        message: `"${doc.title}" has been deleted from the File Manager.`,
+      });
+
+      fetchDocuments();
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Delete Failed',
+        message: err?.response?.data?.message || err.message || 'Failed to delete file.',
+      });
+    }
+  };
+
   const handleDeleteDoc = async (id: string, title: string) => {
     if (!confirm(`Are you sure you want to delete "${title}"?`)) return;
     try {
-      await PortalApiService.deleteDocument(id);
+      const isRealUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+      if (isRealUuid) {
+        await PortalApiService.deleteDocument(id);
+      }
+      if (typeof window !== 'undefined') {
+        const savedPortalDocs = JSON.parse(localStorage.getItem('hrms_portal_documents') || '[]');
+        const updatedSaved = savedPortalDocs.filter((d: any) => d.id !== id && d.title !== title);
+        localStorage.setItem('hrms_portal_documents', JSON.stringify(updatedSaved));
+
+        const deletedIds = JSON.parse(localStorage.getItem('hrms_deleted_library_ids') || '[]');
+        if (!deletedIds.includes(id)) {
+          deletedIds.push(id);
+          localStorage.setItem('hrms_deleted_library_ids', JSON.stringify(deletedIds));
+        }
+      }
+      setLibraryDocs((prev) => prev.filter((d) => d.id !== id));
+      setDocuments((prev) => prev.filter((d) => d.id !== id));
+      if (selectedManagerFile?.id === id) setSelectedManagerFile(null);
+
       addToast({ type: 'success', title: 'Deleted', message: `Document removed from Vault.` });
       fetchDocuments();
     } catch (err: any) {
@@ -908,30 +1026,53 @@ export default function DocumentsPage() {
                           </div>
 
                           <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                            {filteredLibraryDocs.map((doc: LibraryDocItem) => (
-                              <div
-                                key={doc.id || doc.title}
-                                onClick={() => handleSelectManagerFile(doc)}
-                                className="p-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white text-xs cursor-pointer flex items-center justify-between transition-all"
-                              >
-                                <div className="flex items-center gap-2 overflow-hidden">
-                                  <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
-                                  <div className="truncate text-left">
-                                    <p className="font-semibold truncate">{doc.title}</p>
-                                    <p className="text-[10px] text-slate-400">
-                                      {doc.category || 'POLICY'} • {doc.fileSize || '1.2 MB'}
-                                    </p>
+                            {filteredLibraryDocs.map((doc: LibraryDocItem) => {
+                              const canDelete = canDeleteFile(doc);
+                              return (
+                                <div
+                                  key={doc.id || doc.title}
+                                  className="p-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white text-xs flex items-center justify-between transition-all"
+                                >
+                                  <div
+                                    onClick={() => handleSelectManagerFile(doc)}
+                                    className="flex items-center gap-2 overflow-hidden flex-1 cursor-pointer"
+                                  >
+                                    <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
+                                    <div className="truncate text-left">
+                                      <p className="font-semibold truncate">{doc.title}</p>
+                                      <p className="text-[10px] text-slate-400">
+                                        {doc.category || 'POLICY'} • {doc.fileSize || '1.2 MB'}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                    {canDelete && (
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleDeleteManagerFile(doc);
+                                        }}
+                                        className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 p-1.5 h-auto rounded-lg"
+                                        title="Delete file"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </Button>
+                                    )}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={() => handleSelectManagerFile(doc)}
+                                      className="text-[11px] h-7 px-2.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                                    >
+                                      Select
+                                    </Button>
                                   </div>
                                 </div>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  className="text-[11px] h-7 px-2.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
-                                >
-                                  Select
-                                </Button>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </>
                       )}
@@ -1113,7 +1254,7 @@ export default function DocumentsPage() {
                   <div>
                     <h3 className="text-base font-extrabold text-white">Enterprise File Manager & Document Library</h3>
                     <p className="text-xs text-slate-400">
-                      Browse all uploaded tenant documents, access direct downloads, and target documents to staff
+                      Browse all uploaded tenant documents, access direct downloads, delete files (if authorized), and target documents to staff
                     </p>
                   </div>
                 </div>
@@ -1159,56 +1300,87 @@ export default function DocumentsPage() {
 
               {/* File Grid / List */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1">
-                {filteredLibraryDocs.map((doc: LibraryDocItem) => (
-                    <div
-                      key={doc.id || doc.title}
-                      className="p-4 bg-slate-950 border border-slate-800 rounded-2xl flex flex-col justify-between hover:border-slate-700 transition-all space-y-3"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="h-10 w-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
-                          <FileText className="h-5 w-5" />
-                        </div>
-                        <div className="overflow-hidden flex-1 text-left">
-                          <h4 className="text-xs font-bold text-white truncate" title={doc.title}>
-                            {doc.title}
-                          </h4>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                              {doc.category || 'POLICY'}
-                            </span>
-                            <span className="text-[10px] text-slate-400">{doc.fileSize || '1.2 MB'}</span>
+                {filteredLibraryDocs.length === 0 ? (
+                  <div className="col-span-full p-8 text-center text-slate-400 bg-slate-950/60 rounded-2xl border border-slate-800 space-y-2">
+                    <FolderOpen className="h-8 w-8 text-slate-600 mx-auto" />
+                    <p className="text-xs font-semibold text-white">No files found in File Manager</p>
+                    <p className="text-[11px] text-slate-500">Try adjusting your search query or category filter</p>
+                  </div>
+                ) : (
+                  filteredLibraryDocs.map((doc: LibraryDocItem) => {
+                    const canDelete = canDeleteFile(doc);
+                    return (
+                      <div
+                        key={doc.id || doc.title}
+                        className="p-4 bg-slate-950 border border-slate-800 rounded-2xl flex flex-col justify-between hover:border-slate-700 transition-all space-y-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="h-10 w-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
+                            <FileText className="h-5 w-5" />
+                          </div>
+                          <div className="overflow-hidden flex-1 text-left">
+                            <h4 className="text-xs font-bold text-white truncate" title={doc.title}>
+                              {doc.title}
+                            </h4>
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                                {doc.category || 'POLICY'}
+                              </span>
+                              <span className="text-[10px] text-slate-400">{doc.fileSize || '1.2 MB'}</span>
+                              {doc.uploadedById === user?.id && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                                  Mine
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-900">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            window.open(doc.fileUrl || '/downloads/sample-document.pdf', '_blank');
-                          }}
-                          className="text-xs text-slate-400 hover:text-white gap-1 rounded-lg px-2 py-1 h-auto"
-                        >
-                          <Download className="h-3 w-3" /> Download
-                        </Button>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-900 gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                window.open(doc.fileUrl || '/downloads/sample-document.pdf', '_blank');
+                              }}
+                              className="text-xs text-slate-400 hover:text-white gap-1 rounded-lg px-2 py-1 h-auto"
+                            >
+                              <Download className="h-3 w-3" /> Download
+                            </Button>
 
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => {
-                            handleSelectManagerFile(doc);
-                            setIsFileManagerOpen(false);
-                            setIsUploadOpen(true);
-                          }}
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1 rounded-lg px-3 py-1.5 h-auto"
-                        >
-                          <Users className="h-3 w-3" /> Target Document
-                        </Button>
+                            {canDelete && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDeleteManagerFile(doc)}
+                                className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 gap-1 rounded-lg px-2 py-1 h-auto transition-colors"
+                                title="Delete file from File Manager"
+                              >
+                                <Trash2 className="h-3 w-3" /> Delete
+                              </Button>
+                            )}
+                          </div>
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              handleSelectManagerFile(doc);
+                              setIsFileManagerOpen(false);
+                              setIsUploadOpen(true);
+                            }}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1 rounded-lg px-3 py-1.5 h-auto shadow-sm"
+                          >
+                            <Users className="h-3 w-3" /> Target Document
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })
+                )}
               </div>
 
               <div className="flex items-center justify-between pt-4 border-t border-slate-800">

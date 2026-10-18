@@ -114,13 +114,49 @@ export class DocumentAuthorizationService {
     if (doc.uploadedById === user.id) return true;
 
     const userRoles = await this.getUserRoles(user.id);
-    return userRoles.some((r) =>
-      ['super_admin', 'admin', 'hr_manager', 'legal_manager'].includes(r),
+    if (
+      userRoles.some((r) =>
+        ['super_admin', 'admin', 'hr_manager', 'legal_manager'].includes(r),
+      )
+    ) {
+      return true;
+    }
+
+    const userPerms = await this.getUserPermissions(user.id, tenantId);
+    return userPerms.some((p) =>
+      ['*', 'admin.full_access', 'documents.manage', 'documents.delete'].includes(
+        p.replace(/^tenant\./, ''),
+      ),
     );
   }
 
   async canDeleteDocument(user: { id: string }, documentId: string, tenantId: string): Promise<boolean> {
-    return this.canManageDocument(user, documentId, tenantId);
+    if (!isUuid(documentId)) {
+      return false;
+    }
+
+    const doc = await this.db.document.findFirst({
+      where: { id: documentId, tenantId, deletedAt: null },
+    });
+    if (!doc) return false;
+
+    if (doc.uploadedById === user.id) return true;
+
+    const userRoles = await this.getUserRoles(user.id);
+    if (
+      userRoles.some((r) =>
+        ['super_admin', 'admin', 'hr_manager', 'legal_manager'].includes(r),
+      )
+    ) {
+      return true;
+    }
+
+    const userPerms = await this.getUserPermissions(user.id, tenantId);
+    return userPerms.some((p) =>
+      ['*', 'admin.full_access', 'documents.delete', 'documents.manage'].includes(
+        p.replace(/^tenant\./, ''),
+      ),
+    );
   }
 
   private async getUserRoles(userId: string): Promise<string[]> {
@@ -129,5 +165,30 @@ export class DocumentAuthorizationService {
       include: { role: true },
     });
     return userRoles.map((ur) => ur.role.code);
+  }
+
+  private async getUserPermissions(userId: string, tenantId: string): Promise<string[]> {
+    const permissions: string[] = [];
+    const userRoles = await this.db.userRole.findMany({
+      where: { userId },
+      include: { role: true },
+    });
+    for (const ur of userRoles) {
+      const rps = await this.db.rolePermission.findMany({
+        where: { roleId: ur.roleId },
+        include: { permission: true },
+      });
+      rps.forEach((rp) => permissions.push(rp.permission.code));
+    }
+
+    const emp = await this.db.employee.findFirst({
+      where: { userId, tenantId },
+      include: { department: true },
+    });
+    if (emp?.department?.permissions && Array.isArray(emp.department.permissions)) {
+      permissions.push(...(emp.department.permissions as string[]));
+    }
+
+    return permissions;
   }
 }

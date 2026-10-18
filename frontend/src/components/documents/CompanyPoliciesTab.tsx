@@ -42,6 +42,7 @@ import {
   ChevronRight,
   Info,
   Edit,
+  FolderOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,6 +50,8 @@ import { Badge } from '@/components/ui/badge';
 import { CompanyApiService, DocumentItem, Department, Employee } from '@/services/CompanyApiService';
 import { EmployeeDocumentApiService } from '@/services/EmployeeDocumentApiService';
 import { useNotificationStore } from '@/stores/useNotificationStore';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useUserStore } from '@/stores/useUserStore';
 
 const CATEGORIES = [
   { value: 'ALL', label: 'All Documents' },
@@ -92,8 +95,28 @@ const SECURITY_LEVELS = [
 ];
 
 export function CompanyPoliciesTab() {
+  const { user } = useUserStore();
+  const { hasPermission, hasAnyPermission } = usePermissions();
   const addToast = useNotificationStore((state) => state.addToast);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const hasDeletePermission =
+    user?.role === 'super_admin' ||
+    user?.role === 'admin' ||
+    user?.role === 'hr_manager' ||
+    user?.role === 'legal_manager' ||
+    hasAnyPermission(['documents.delete', 'documents.manage', 'admin.full_access', '*']);
+
+  const canDeleteDoc = (doc?: DocumentItem) => {
+    if (hasDeletePermission) return true;
+    if (doc?.uploadedBy?.id && doc.uploadedBy.id === user?.id) return true;
+    return false;
+  };
+
+  // File Manager Modal State
+  const [isFileManagerOpen, setIsFileManagerOpen] = useState(false);
+  const [fileManagerSearch, setFileManagerSearch] = useState('');
+  const [fileManagerCategory, setFileManagerCategory] = useState('ALL');
 
   // Data states
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -358,6 +381,15 @@ export function CompanyPoliciesTab() {
 
   // Delete Handler
   const handleDelete = async (doc: DocumentItem) => {
+    if (!canDeleteDoc(doc)) {
+      addToast({
+        type: 'error',
+        title: 'Permission Denied',
+        message: 'You do not have permission to delete this document.',
+      });
+      return;
+    }
+
     if (!confirm(`Are you sure you want to delete "${doc.title}"? This action will remove it from the organization policy repository.`)) {
       return;
     }
@@ -507,6 +539,18 @@ export function CompanyPoliciesTab() {
     });
   }, [documents, searchQuery, selectedCategory, selectedSecurityLevel, selectedStatus, selectedScopeFilter]);
 
+  // Filtered Documents for File Manager Modal
+  const filteredFileManagerDocs = useMemo(() => {
+    return documents.filter((doc) => {
+      const matchesSearch =
+        !fileManagerSearch.trim() ||
+        doc.title?.toLowerCase().includes(fileManagerSearch.toLowerCase()) ||
+        doc.category?.toLowerCase().includes(fileManagerSearch.toLowerCase());
+      const matchesCat = fileManagerCategory === 'ALL' || doc.category === fileManagerCategory;
+      return matchesSearch && matchesCat;
+    });
+  }, [documents, fileManagerSearch, fileManagerCategory]);
+
   // Metrics
   const metrics = useMemo(() => {
     const total = documents.length;
@@ -622,6 +666,17 @@ export function CompanyPoliciesTab() {
                 <LayoutGrid className="h-4 w-4" />
               </button>
             </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsFileManagerOpen(true)}
+              className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-xl border-border"
+              title="Open File Manager"
+            >
+              <FolderOpen className="h-4 w-4 text-indigo-500" />
+              <span className="hidden sm:inline">File Manager</span>
+            </Button>
 
             <Button
               onClick={() => {
@@ -908,15 +963,17 @@ export function CompanyPoliciesTab() {
                         >
                           <Edit className="h-3.5 w-3.5" />
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleDelete(doc)}
-                          className="h-7 w-7 p-0 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg"
-                          title="Delete policy"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        {canDeleteDoc(doc) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDelete(doc)}
+                            className="h-7 w-7 p-0 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg"
+                            title="Delete policy"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1021,14 +1078,17 @@ export function CompanyPoliciesTab() {
                     >
                       <Download className="h-3.5 w-3.5" />
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleDelete(doc)}
-                      className="h-8 w-8 p-0 text-rose-500 hover:text-rose-600 rounded-lg"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {canDeleteDoc(doc) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDelete(doc)}
+                        className="h-8 w-8 p-0 text-rose-500 hover:text-rose-600 rounded-lg"
+                        title="Delete policy"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1747,6 +1807,164 @@ export function CompanyPoliciesTab() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ─── FILE MANAGER & DOCUMENT LIBRARY MODAL ────────────────────── */}
+      {isFileManagerOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-3xl w-full max-w-3xl p-6 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500">
+                  <FolderOpen className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground">Enterprise File Manager & Document Library</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Browse repository files, access direct downloads, and delete files (if authorized)
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsFileManagerOpen(false)}
+                className="text-muted-foreground hover:text-foreground p-1 rounded-lg"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Search & Category Filter Toolbar */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-3" />
+                <input
+                  type="text"
+                  placeholder="Search by file name, title, or category..."
+                  value={fileManagerSearch}
+                  onChange={(e) => setFileManagerSearch(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <select
+                value={fileManagerCategory}
+                onChange={(e) => setFileManagerCategory(e.target.value)}
+                className="bg-background border border-border rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <Button
+                onClick={() => {
+                  setIsFileManagerOpen(false);
+                  resetForm();
+                  setIsUploadModalOpen(true);
+                }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 rounded-xl shrink-0 shadow-md shadow-indigo-600/20"
+              >
+                <Upload className="h-3.5 w-3.5" /> Upload File
+              </Button>
+            </div>
+
+            {/* File Grid / List */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1">
+              {filteredFileManagerDocs.length === 0 ? (
+                <div className="col-span-full p-8 text-center text-muted-foreground bg-muted/40 rounded-2xl border border-border space-y-2">
+                  <FolderOpen className="h-8 w-8 text-muted-foreground/60 mx-auto" />
+                  <p className="text-xs font-semibold text-foreground">No files found in File Manager</p>
+                  <p className="text-[11px] text-muted-foreground">Try adjusting your search query or category filter</p>
+                </div>
+              ) : (
+                filteredFileManagerDocs.map((doc: DocumentItem) => {
+                  const canDelete = canDeleteDoc(doc);
+                  return (
+                    <div
+                      key={doc.id}
+                      className="p-4 bg-muted/30 border border-border rounded-2xl flex flex-col justify-between hover:border-border/80 transition-all space-y-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="h-10 w-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 shrink-0">
+                          <FileText className="h-5 w-5" />
+                        </div>
+                        <div className="overflow-hidden flex-1 text-left">
+                          <h4 className="text-xs font-bold text-foreground truncate" title={doc.title}>
+                            {doc.title}
+                          </h4>
+                          <div className="flex items-center gap-2 mt-1 flex-wrap">
+                            <Badge variant="outline" className="text-[10px] font-bold">
+                              {doc.category || 'POLICY'}
+                            </Badge>
+                            <span className="text-[10px] text-muted-foreground">{doc.fileSize || '1.2 MB'}</span>
+                            {doc.uploadedBy?.id === user?.id && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                                Mine
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-border/60 gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDownload(doc)}
+                            className="text-xs text-muted-foreground hover:text-foreground gap-1 rounded-lg px-2.5 py-1 h-auto"
+                          >
+                            <Download className="h-3 w-3" /> Download
+                          </Button>
+
+                          {canDelete && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(doc)}
+                              className="text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 gap-1 rounded-lg px-2.5 py-1 h-auto transition-colors"
+                              title="Delete file from repository"
+                            >
+                              <Trash2 className="h-3 w-3" /> Delete
+                            </Button>
+                          )}
+                        </div>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setPreviewDoc(doc);
+                            setIsFileManagerOpen(false);
+                          }}
+                          className="text-xs font-semibold gap-1 rounded-lg px-3 py-1.5 h-auto border-border"
+                        >
+                          <Eye className="h-3 w-3" /> Preview
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-4 border-t border-border">
+              <p className="text-xs text-muted-foreground">
+                Showing {filteredFileManagerDocs.length} of {documents.length} document(s) in repository
+              </p>
+              <Button
+                variant="ghost"
+                onClick={() => setIsFileManagerOpen(false)}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                Close
+              </Button>
+            </div>
           </div>
         </div>
       )}

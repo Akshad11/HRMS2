@@ -1062,8 +1062,18 @@ export class CompanyService {
     });
   }
 
-  async deleteDocument(tenantId: string, id: string) {
-    return this.prisma.document.delete({ where: { id } });
+  async deleteDocument(tenantIdInput: string, id: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) {
+      throw new BadRequestException('Invalid tenant ID');
+    }
+    if (!id || !isUuid(id)) {
+      throw new BadRequestException('Invalid document ID');
+    }
+    return this.prisma.document.updateMany({
+      where: { id, tenantId },
+      data: { deletedAt: new Date() },
+    });
   }
 
   // ─── 10. Recruitment ──────────────────────────────────────────────────────
