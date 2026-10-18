@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client';
+import { resolveFileUrl } from '@/lib/file-url';
 
 export interface CompanyStats {
   totalEmployees: number;
@@ -409,17 +410,27 @@ export class CompanyApiService {
   // Documents
   static async getDocuments(): Promise<DocumentItem[]> {
     const response = await apiClient.get<DocumentItem[]>('/company/documents');
-    return response.data || [];
+    const items = response.data || [];
+    return items.map((doc) => ({
+      ...doc,
+      fileUrl: resolveFileUrl(doc.fileUrl),
+    }));
   }
 
   static async createDocument(dto: any): Promise<DocumentItem> {
     const response = await apiClient.post<DocumentItem>('/company/documents', dto);
-    return response.data;
+    return {
+      ...response.data,
+      fileUrl: resolveFileUrl(response.data?.fileUrl),
+    };
   }
 
   static async updateDocument(id: string, dto: any): Promise<DocumentItem> {
     const response = await apiClient.put<DocumentItem>(`/company/documents/${id}`, dto);
-    return response.data;
+    return {
+      ...response.data,
+      fileUrl: resolveFileUrl(response.data?.fileUrl),
+    };
   }
 
   static async deleteDocument(id: string): Promise<any> {

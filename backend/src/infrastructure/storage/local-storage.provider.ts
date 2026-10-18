@@ -81,10 +81,27 @@ export class LocalStorageProvider implements StorageInterface {
   }
 
   async getPresignedUrl(filePath: string, expirySeconds = 3600): Promise<string> {
-    const port = this.config.get<number>('app.port', 5000);
-    const prefix = this.config.get<string>('app.apiPrefix', 'api/v1');
+    const rawPrefix = this.config.get<string>('app.apiPrefix', 'api/v1') || 'api/v1';
+    const prefix = rawPrefix.replace(/^\/+|\/+$/g, '');
     const normalizedRelative = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
-    return `http://localhost:${port}/${prefix}/files/download/${normalizedRelative}`;
+
+    // Allow configuring a public base URL for downloads (e.g. https://hrms.payvit.in or https://api.payvit.in)
+    const publicUrl =
+      this.config.get<string>('storage.publicUrl') ||
+      process.env.STORAGE_PUBLIC_URL ||
+      process.env.APP_URL ||
+      process.env.BACKEND_URL ||
+      process.env.PUBLIC_URL;
+
+    if (publicUrl && publicUrl.trim()) {
+      const cleanBase = publicUrl.trim().replace(/\/+$/, '');
+      return `${cleanBase}/${prefix}/files/download/${normalizedRelative}`;
+    }
+
+    // Default to root-relative path (e.g. /api/v1/files/download/portal-documents/...)
+    // This dynamically resolves against the current host/protocol/port in any browser environment
+    // without hardcoding localhost or breaking on live VPS.
+    return `/${prefix}/files/download/${normalizedRelative}`;
   }
 }
 

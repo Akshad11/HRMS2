@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client';
+import { resolveFileUrl } from '@/lib/file-url';
 
 export interface PortalProfile {
   user: {
@@ -187,7 +188,10 @@ export class PortalApiService {
 
   static async downloadDocument(id: string): Promise<{ downloadUrl: string; title: string; fileSize: string }> {
     const response = await apiClient.get<{ downloadUrl: string; title: string; fileSize: string }>(`/portal/documents/${id}/download`);
-    return response.data;
+    return {
+      ...response.data,
+      downloadUrl: resolveFileUrl(response.data?.downloadUrl),
+    };
   }
 
   static async getDocumentGroups(): Promise<any[]> {

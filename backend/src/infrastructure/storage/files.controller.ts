@@ -17,6 +17,7 @@ import { Request, Response } from 'express';
 import { Public } from '../../shared/decorators/public.decorator';
 import { STORAGE_PROVIDER_TOKEN } from './storage-provider.factory';
 import { StorageInterface } from './storage.interface';
+import { normalizeFileUrl } from '../../shared/utils/file-url.util';
 import * as path from 'path';
 
 function formatBytes(bytes: number, decimals = 1) {
@@ -80,7 +81,7 @@ export class FilesController {
     const fileUrl = await this.storageProvider.getPresignedUrl(relativeStoragePath);
 
     return {
-      fileUrl,
+      fileUrl: normalizeFileUrl(fileUrl),
       filePath: relativeStoragePath,
       fileName: file.originalname,
       fileSize: formatBytes(file.size),

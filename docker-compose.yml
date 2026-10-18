@@ -30,6 +30,7 @@ services:
       ENCRYPTION_SECRET_KEY: ${ENCRYPTION_SECRET_KEY:-00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_PATH: ${STORAGE_LOCAL_PATH:-./uploads}
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-}
       STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-my-bucket}
       STORAGE_S3_REGION: ${STORAGE_S3_REGION:-us-east-1}
       SENTRY_ENABLED: ${SENTRY_ENABLED:-false}
@@ -37,6 +38,8 @@ services:
       HELMET_ENABLED: ${HELMET_ENABLED:-true}
       CSRF_ENABLED: ${CSRF_ENABLED:-false}
       COOKIE_SECRET: ${COOKIE_SECRET:-cookie-secret-phrase}
+    volumes:
+      - hrms_backend_uploads:/app/uploads
     networks:
       - hrms_app
       - shared_infrastructure
@@ -69,3 +72,8 @@ networks:
     driver: bridge
   shared_infrastructure:
     external: true
+
+# ─── Volumes ──────────────────────────────────────────────────────────────────
+
+volumes:
+  hrms_backend_uploads:

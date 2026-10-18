@@ -52,6 +52,7 @@ import { EmployeeDocumentApiService } from '@/services/EmployeeDocumentApiServic
 import { useNotificationStore } from '@/stores/useNotificationStore';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useUserStore } from '@/stores/useUserStore';
+import { resolveFileUrl } from '@/lib/file-url';
 
 const CATEGORIES = [
   { value: 'ALL', label: 'All Documents' },
@@ -180,7 +181,7 @@ export function CompanyPoliciesTab() {
         CompanyApiService.getDepartments().catch(() => []),
         CompanyApiService.getEmployees().catch(() => []),
       ]);
-      setDocuments(docsData);
+      setDocuments(docsData.map((d) => ({ ...d, fileUrl: resolveFileUrl(d.fileUrl) })));
       setDepartments(deptsData);
       setEmployees(empsData);
     } catch (err: any) {
@@ -303,7 +304,7 @@ export function CompanyPoliciesTab() {
             'policies-handbooks'
           );
           if (uploadRes && uploadRes.fileUrl) {
-            finalFileUrl = uploadRes.fileUrl;
+            finalFileUrl = resolveFileUrl(uploadRes.fileUrl);
             finalFileSize = uploadRes.fileSize || formatFileSize(selectedFile.size);
           }
         } catch (uploadErr) {
@@ -466,7 +467,7 @@ export function CompanyPoliciesTab() {
     }
 
     const link = document.createElement('a');
-    link.href = doc.fileUrl;
+    link.href = resolveFileUrl(doc.fileUrl);
     link.download = `${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
     link.target = '_blank';
     document.body.appendChild(link);

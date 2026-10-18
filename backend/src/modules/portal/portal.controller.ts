@@ -3,6 +3,7 @@ import { PortalService } from './portal.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { isUuid } from '../../shared/utils/uuid.util';
+import { normalizeFileUrl } from '../../shared/utils/file-url.util';
 import { DocumentAuthorizationService } from './document-authorization.service';
 
 @Controller('portal')
@@ -167,7 +168,7 @@ export class PortalController {
     }
     const doc = await this.portalService.getDocumentById(user.id, tenantId, id);
     return {
-      downloadUrl: doc.fileUrl,
+      downloadUrl: normalizeFileUrl(doc.fileUrl),
       title: doc.title,
       fileSize: doc.fileSize,
     };

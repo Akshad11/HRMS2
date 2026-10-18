@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { DatabaseService } from '../../database/database.service';
 import { AuditService } from '../../infrastructure/audit/audit.service';
 import { isUuid } from '../../shared/utils/uuid.util';
+import { normalizeFileUrl } from '../../shared/utils/file-url.util';
 
 @Injectable()
 export class PortalService {
@@ -981,7 +982,10 @@ export class PortalService {
     ]);
 
     return {
-      data: documents,
+      data: documents.map((doc) => ({
+        ...doc,
+        fileUrl: normalizeFileUrl(doc.fileUrl),
+      })),
       meta: {
         total,
         page,
@@ -1009,7 +1013,10 @@ export class PortalService {
       throw new NotFoundException('Document not found or unavailable');
     }
 
-    return doc;
+    return {
+      ...doc,
+      fileUrl: normalizeFileUrl(doc.fileUrl),
+    };
   }
 
   async createDocument(
@@ -1035,7 +1042,7 @@ export class PortalService {
     const visibilityScope = dto.visibilityScope || 'ALL';
     const category = dto.category || 'POLICY';
     const status = dto.status || 'PUBLISHED';
-    const fileUrl = dto.fileUrl || '/downloads/sample-document.pdf';
+    const fileUrl = normalizeFileUrl(dto.fileUrl) || '/downloads/sample-document.pdf';
     const fileSize = dto.fileSize || '1.2 MB';
 
     const empIds = dto.targetEmployeeIds || [];

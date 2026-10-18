@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client';
+import { resolveFileUrl } from '@/lib/file-url';
 
 export interface EmployeeDocumentItem {
   id: string;
@@ -110,7 +111,10 @@ export class EmployeeDocumentApiService {
     const res = await apiClient.post('/files/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return res.data;
+    return {
+      ...res.data,
+      fileUrl: resolveFileUrl(res.data?.fileUrl),
+    };
   }
 
   static async createDocument(
@@ -147,7 +151,10 @@ export class EmployeeDocumentApiService {
     title: string;
   }> {
     const res = await apiClient.get(`/employee-documents/${id}/download`);
-    return res.data;
+    return {
+      ...res.data,
+      downloadUrl: resolveFileUrl(res.data?.downloadUrl),
+    };
   }
 
   static async deleteDocument(id: string): Promise<{ success: boolean; message: string }> {

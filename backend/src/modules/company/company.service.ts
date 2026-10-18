@@ -3,6 +3,7 @@ import { DatabaseService } from '../../database/database.service';
 import * as bcrypt from 'bcrypt';
 import * as nodemailer from 'nodemailer';
 import { isUuid } from '../../shared/utils/uuid.util';
+import { normalizeFileUrl } from '../../shared/utils/file-url.util';
 
 @Injectable()
 export class CompanyService {
@@ -944,7 +945,7 @@ export class CompanyService {
   async getDocuments(tenantIdInput: string) {
     const tenantId = await this.getValidTenantId(tenantIdInput);
     if (!tenantId) return [];
-    return this.prisma.document.findMany({
+    const docs = await this.prisma.document.findMany({
       where: { tenantId, deletedAt: null },
       include: {
         employee: true,
@@ -953,6 +954,10 @@ export class CompanyService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return docs.map((doc) => ({
+      ...doc,
+      fileUrl: normalizeFileUrl(doc.fileUrl),
+    }));
   }
 
   async createDocument(tenantIdInput: string, dto: any, uploadedById?: string) {
@@ -987,7 +992,7 @@ export class CompanyService {
         title: dto.title,
         description: dto.description || null,
         category: (dto.category || 'POLICY').toUpperCase(),
-        fileUrl: dto.fileUrl || '/docs/sample.pdf',
+        fileUrl: normalizeFileUrl(dto.fileUrl) || '/docs/sample.pdf',
         fileSize: dto.fileSize || '1.2 MB',
         visibilityScope: dto.visibilityScope || (validEmployeeId ? 'TARGETED' : 'ALL'),
         status: dto.status || 'PUBLISHED',
@@ -1039,11 +1044,14 @@ export class CompanyService {
       }).catch(() => {});
     }
 
-    return doc;
+    return {
+      ...doc,
+      fileUrl: normalizeFileUrl(doc.fileUrl),
+    };
   }
 
   async updateDocument(tenantId: string, id: string, dto: any) {
-    return this.prisma.document.update({
+    const doc = await this.prisma.document.update({
       where: { id },
       data: {
         title: dto.title !== undefined ? dto.title : undefined,
@@ -1052,7 +1060,7 @@ export class CompanyService {
         status: dto.status !== undefined ? dto.status : undefined,
         visibilityScope: dto.visibilityScope !== undefined ? dto.visibilityScope : undefined,
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
-        fileUrl: dto.fileUrl !== undefined ? dto.fileUrl : undefined,
+        fileUrl: dto.fileUrl !== undefined ? normalizeFileUrl(dto.fileUrl) : undefined,
         fileSize: dto.fileSize !== undefined ? dto.fileSize : undefined,
       },
       include: {
@@ -1060,6 +1068,11 @@ export class CompanyService {
         uploadedBy: { select: { id: true, email: true } },
       },
     });
+
+    return {
+      ...doc,
+      fileUrl: normalizeFileUrl(doc.fileUrl),
+    };
   }
 
   async deleteDocument(tenantIdInput: string, id: string) {

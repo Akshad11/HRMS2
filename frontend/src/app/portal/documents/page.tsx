@@ -41,6 +41,7 @@ import { CompanyApiService } from '@/services/CompanyApiService';
 import { EmployeeDocumentApiService } from '@/services/EmployeeDocumentApiService';
 import { useNotificationStore } from '@/stores/useNotificationStore';
 import { EmployeeDocumentVaultTab } from '@/components/documents/EmployeeDocumentVaultTab';
+import { resolveFileUrl } from '@/lib/file-url';
 
 interface DocumentGroup {
   id: string;
@@ -223,7 +224,7 @@ export default function DocumentsPage() {
         id: String(d.id || `doc-${idx}`),
         title: String(d.title || 'Untitled Document'),
         category: String(d.category || 'POLICY'),
-        fileUrl: String(d.fileUrl || '/downloads/sample-document.pdf'),
+        fileUrl: resolveFileUrl(String(d.fileUrl || '/downloads/sample-document.pdf')),
         fileSize: String(d.fileSize || '1.2 MB'),
         createdAt: d.createdAt ? String(d.createdAt) : new Date().toISOString(),
         uploadedById: d.uploadedById || d.uploadedBy?.id || undefined,
@@ -302,7 +303,7 @@ export default function DocumentsPage() {
     setSelectedManagerFile({
       id: doc.id,
       title: doc.title,
-      fileUrl: doc.fileUrl || '/downloads/sample-document.pdf',
+      fileUrl: resolveFileUrl(doc.fileUrl || '/downloads/sample-document.pdf'),
       fileSize: doc.fileSize || '1.2 MB',
       category: doc.category || 'POLICY',
     });
@@ -357,7 +358,7 @@ export default function DocumentsPage() {
         try {
           const uploadRes = await EmployeeDocumentApiService.uploadRawFile(selectedFile, 'portal-documents');
           if (uploadRes?.fileUrl) {
-            fileUrl = uploadRes.fileUrl;
+            fileUrl = resolveFileUrl(uploadRes.fileUrl);
             fileSize = uploadRes.fileSize || `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`;
           }
         } catch (uploadErr: any) {
@@ -532,7 +533,7 @@ export default function DocumentsPage() {
     try {
       const res = await PortalApiService.downloadDocument(id);
       addToast({ type: 'info', title: 'Downloading', message: `Downloading ${title}...` });
-      window.open(res.downloadUrl || '/downloads/sample-document.pdf', '_blank');
+      window.open(resolveFileUrl(res.downloadUrl), '_blank');
     } catch (err: any) {
       addToast({ type: 'error', title: 'Download Denied', message: err?.response?.data?.message || 'Access denied.' });
     }
@@ -1343,7 +1344,7 @@ export default function DocumentsPage() {
                               variant="ghost"
                               size="sm"
                               onClick={() => {
-                                window.open(doc.fileUrl || '/downloads/sample-document.pdf', '_blank');
+                                window.open(resolveFileUrl(doc.fileUrl), '_blank');
                               }}
                               className="text-xs text-slate-400 hover:text-white gap-1 rounded-lg px-2 py-1 h-auto"
                             >

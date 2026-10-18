@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { isUuid } from '../../shared/utils/uuid.util';
+import { normalizeFileUrl } from '../../shared/utils/file-url.util';
 import { STORAGE_PROVIDER_TOKEN } from '../../infrastructure/storage/storage-provider.factory';
 import { StorageInterface } from '../../infrastructure/storage/storage.interface';
 import {
@@ -246,7 +247,10 @@ export class EmployeeDocumentService {
     ]);
 
     return {
-      data: documents,
+      data: documents.map((doc) => ({
+        ...doc,
+        fileUrl: normalizeFileUrl(doc.fileUrl),
+      })),
       meta: {
         total,
         page,
@@ -304,7 +308,10 @@ export class EmployeeDocumentService {
     // Record VIEW audit log
     await this.recordAuditLog(tenantId, doc.id, user.id, 'VIEW', ip, userAgent, 'Viewed document dossier');
 
-    return doc;
+    return {
+      ...doc,
+      fileUrl: normalizeFileUrl(doc.fileUrl),
+    };
   }
 
   /**
@@ -353,7 +360,10 @@ export class EmployeeDocumentService {
 
     return {
       employee,
-      documents,
+      documents: documents.map((d) => ({
+        ...d,
+        fileUrl: normalizeFileUrl(d.fileUrl),
+      })),
       accessSummary: {
         allowedLevels: access.allowedLevels,
         canUpload: access.isFullAdmin || access.isManager || access.isSelf,
@@ -413,10 +423,12 @@ export class EmployeeDocumentService {
       const relativeStoragePath = `tenants/${tenantId}/employee-documents/${dto.employeeId}/${uniqueFileName}`;
 
       await this.storageProvider.uploadFile(file.buffer, relativeStoragePath, file.mimetype);
-      fileUrl = await this.storageProvider.getPresignedUrl(relativeStoragePath);
+      fileUrl = normalizeFileUrl(await this.storageProvider.getPresignedUrl(relativeStoragePath));
       fileName = file.originalname;
       fileSize = this.formatBytes(file.size);
       mimeType = file.mimetype;
+    } else if (fileUrl) {
+      fileUrl = normalizeFileUrl(fileUrl);
     }
 
     const doc = await this.db.employeeDocument.create({
@@ -462,7 +474,10 @@ export class EmployeeDocumentService {
       `Uploaded ${doc.category} - ${doc.title} (${doc.confidentialityLevel})`,
     );
 
-    return doc;
+    return {
+      ...doc,
+      fileUrl: normalizeFileUrl(doc.fileUrl),
+    };
   }
 
   /**
@@ -593,10 +608,11 @@ export class EmployeeDocumentService {
 
     await this.recordAuditLog(tenantId, id, user.id, 'DOWNLOAD', ip, userAgent, `Downloaded file: ${doc.fileName}`);
 
-    let downloadUrl = doc.fileUrl;
-    if (downloadUrl && !downloadUrl.startsWith('http://') && !downloadUrl.startsWith('https://')) {
+    let downloadUrl = normalizeFileUrl(doc.fileUrl);
+    if (downloadUrl && !downloadUrl.startsWith('http://') && !downloadUrl.startsWith('https://') && !downloadUrl.startsWith('/')) {
       downloadUrl = await this.storageProvider.getPresignedUrl(downloadUrl);
     }
+    downloadUrl = normalizeFileUrl(downloadUrl);
 
     return {
       downloadUrl,

@@ -39,6 +39,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { resolveFileUrl } from '@/lib/file-url';
 
 const CATEGORY_MAP: Record<string, { label: string; subCategories: string[] }> = {
   ONBOARDING: {
@@ -338,7 +339,7 @@ export function EmployeeDocumentVaultTab() {
   const handleDownload = async (doc: EmployeeDocumentItem) => {
     try {
       const res = await EmployeeDocumentApiService.downloadDocument(doc.id);
-      window.open(res.downloadUrl, '_blank');
+      window.open(resolveFileUrl(res.downloadUrl), '_blank');
       addToast({ type: 'info', title: 'Download Started', message: `Exporting ${res.fileName}` });
     } catch (err: any) {
       addToast({ type: 'error', title: 'Download Error', message: err.message });
