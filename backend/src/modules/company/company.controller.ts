@@ -240,10 +240,54 @@ export class CompanyController {
   async getAttendances(
     @CurrentUser() user: any,
     @Query('date') date?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('employeeId') employeeId?: string,
+    @Query('departmentId') departmentId?: string,
+    @Query('status') status?: string,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.companyService.getAdminAttendances(tenantId, date);
+    return this.companyService.getAdminAttendances(tenantId, {
+      date,
+      startDate,
+      endDate,
+      employeeId,
+      departmentId,
+      status,
+    });
+  }
+
+  // ─── Timesheets (HR View) ──────────────────────────────────────────────────
+  @Get('timesheets')
+  async getAllTimesheets(
+    @CurrentUser() user: any,
+    @Query('date') date?: string,
+    @Query('month') month?: string,
+    @Query('status') status?: string,
+    @Query('employeeId') employeeId?: string,
+    @Query('departmentId') departmentId?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getAllTimesheets(tenantId, {
+      date,
+      month,
+      status,
+      employeeId,
+      departmentId,
+    });
+  }
+
+  @Put('timesheets/:id/status')
+  async updateTimesheetStatus(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { status: string; notes?: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateTimesheetStatus(tenantId, id, body.status, body.notes);
   }
 
   @Post('attendance')

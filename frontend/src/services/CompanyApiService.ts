@@ -82,16 +82,6 @@ export interface Branch {
   _count?: { employees: number };
 }
 
-export interface AttendanceRecord {
-  id: string;
-  date: string;
-  checkIn?: string;
-  checkOut?: string;
-  status: 'Present' | 'Late' | 'HalfDay' | 'Absent' | 'OnLeave';
-  regularized: boolean;
-  employee?: { firstName: string; lastName: string; employeeId: string };
-}
-
 export interface LeaveRequest {
   id: string;
   tenantId?: string;
@@ -528,16 +518,24 @@ export class CompanyApiService {
   }
 
   // Attendance Management
-  static async getAttendances(date?: string): Promise<AttendanceRecord[]> {
+  static async getAttendances(params?: string | {
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+    employeeId?: string;
+    departmentId?: string;
+    status?: string;
+  }): Promise<AttendanceRecord[]> {
+    const queryParams = typeof params === 'string' ? { date: params } : params;
     const response = await apiClient.get<AttendanceRecord[]>('/company/attendance', {
-      params: { date },
+      params: queryParams,
     });
     return response.data || [];
   }
 
-  static async getAttendanceStats(date?: string): Promise<any> {
-    const response = await apiClient.get<any>('/company/attendance/stats', {
-      params: { date },
+  static async getAttendanceStats(date?: string): Promise<AttendanceStats> {
+    const response = await apiClient.get<AttendanceStats>('/company/attendance/stats', {
+      params: date ? { date } : undefined,
     });
     return response.data;
   }
@@ -620,6 +618,112 @@ export class CompanyApiService {
     );
     return response.data;
   }
+
+
+  // Organization Timesheets (HR View)
+  static async getAllTimesheets(params?: {
+    date?: string;
+    month?: string;
+    status?: string;
+    employeeId?: string;
+    departmentId?: string;
+  }): Promise<TimesheetRecord[]> {
+    const response = await apiClient.get<TimesheetRecord[]>('/company/timesheets', { params });
+    return response.data || [];
+  }
+
+  static async updateTimesheetStatus(
+    timesheetId: string,
+    status: 'Approved' | 'Rejected',
+    notes?: string,
+  ): Promise<TimesheetRecord> {
+    const response = await apiClient.put<TimesheetRecord>(`/company/timesheets/${timesheetId}/status`, {
+      status,
+      notes,
+    });
+    return response.data;
+  }
+}
+
+export interface AttendanceSession {
+  checkIn: string;
+  checkOut?: string | null;
+  workMinutes?: number;
+}
+
+export interface AttendanceBreak {
+  id?: string;
+  startTime?: string;
+  endTime?: string | null;
+  duration?: number | null;
+  breakStart?: string;
+  breakEnd?: string | null;
+  durationMinutes?: number;
+  reason?: string | null;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  tenantId?: string;
+  employeeId?: string;
+  date: string;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  status: 'Present' | 'Late' | 'HalfDay' | 'Absent' | 'OnLeave' | string;
+  currentStatus?: 'CLOCKED_IN' | 'ON_BREAK' | 'SHIFT_ENDED' | 'NOT_CLOCKED_IN' | 'CLOCKED_OUT' | string;
+  regularized?: boolean;
+  workHours?: number | null;
+  overtimeHours?: number | null;
+  sessions?: AttendanceSession[];
+  breaks?: AttendanceBreak[];
+  totalWorkMinutes?: number;
+  totalBreakMinutes?: number;
+  createdAt?: string;
+  employee?: {
+    id?: string;
+    firstName: string;
+    lastName: string;
+    employeeId: string;
+    email?: string;
+    avatar?: string | null;
+    department?: { id?: string; name: string } | null;
+    designation?: { id?: string; title: string } | null;
+    shift?: { id?: string; name: string; startTime: string; endTime: string } | null;
+  };
+}
+
+export interface AttendanceStats {
+  date: string;
+  totalEmployees: number;
+  presentToday: number;
+  lateToday: number;
+  onBreakToday: number;
+  absentToday: number;
+  regularizedCount: number;
+  punctualityRate: number;
+}
+
+export interface TimesheetRecord {
+  id: string;
+  tenantId: string;
+  employeeId: string;
+  date: string;
+  projectName: string;
+  taskSummary: string;
+  hoursWorked: number;
+  status: 'Submitted' | 'Approved' | 'Rejected' | string;
+  notes?: string | null;
+  createdAt?: string;
+  employee?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    employeeId: string;
+    email?: string;
+    avatar?: string | null;
+    department?: { id: string; name: string } | null;
+    designation?: { id: string; title: string } | null;
+  };
 }
 
 export interface SmtpConfig {

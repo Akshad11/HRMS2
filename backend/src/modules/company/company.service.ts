@@ -1238,12 +1238,36 @@ export class CompanyService {
   }
 
   // ─── Attendance Management ────────────────────────────────────────────────
-  async getAdminAttendances(tenantIdInput: string, date?: string) {
+  async getAdminAttendances(tenantIdInput: string, query?: any) {
     const tenantId = await this.getValidTenantId(tenantIdInput);
     if (!tenantId) return [];
-    const targetDate = date || new Date().toISOString().split('T')[0];
+
+    const whereClause: any = { tenantId };
+
+    if (typeof query === 'string') {
+      whereClause.date = query;
+    } else if (query?.date) {
+      whereClause.date = query.date;
+    } else if (query?.startDate && query?.endDate) {
+      whereClause.date = { gte: query.startDate, lte: query.endDate };
+    } else if (!query?.startDate && !query?.endDate) {
+      whereClause.date = new Date().toISOString().split('T')[0];
+    }
+
+    if (query?.employeeId) {
+      whereClause.employeeId = query.employeeId;
+    }
+
+    if (query?.status && query.status !== 'ALL') {
+      whereClause.status = query.status;
+    }
+
+    if (query?.departmentId && query.departmentId !== 'ALL') {
+      whereClause.employee = { departmentId: query.departmentId };
+    }
+
     return (this.prisma.attendance as any).findMany({
-      where: { tenantId, date: targetDate },
+      where: whereClause,
       include: {
         employee: {
           select: {
@@ -1251,13 +1275,15 @@ export class CompanyService {
             firstName: true,
             lastName: true,
             employeeId: true,
+            email: true,
+            avatar: true,
             department: true,
             designation: true,
             shift: true,
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
@@ -1362,6 +1388,74 @@ export class CompanyService {
         status: dto.status || 'Present',
         checkIn: dto.checkIn,
         checkOut: dto.checkOut,
+      },
+    });
+  }
+
+  // ─── Organization Timesheets (HR View) ───────────────────────────────────
+  async getAllTimesheets(tenantIdInput: string, query?: any) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+
+    const whereClause: any = { tenantId };
+
+    if (query?.date) {
+      whereClause.date = query.date;
+    } else if (query?.month) {
+      whereClause.date = { startsWith: query.month };
+    }
+
+    if (query?.status && query.status !== 'ALL') {
+      whereClause.status = query.status;
+    }
+
+    if (query?.employeeId) {
+      whereClause.employeeId = query.employeeId;
+    }
+
+    if (query?.departmentId && query.departmentId !== 'ALL') {
+      whereClause.employee = { departmentId: query.departmentId };
+    }
+
+    return (this.prisma.timesheet as any).findMany({
+      where: whereClause,
+      include: {
+        employee: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            employeeId: true,
+            email: true,
+            department: true,
+            designation: true,
+            avatar: true,
+          },
+        },
+      },
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async updateTimesheetStatus(tenantIdInput: string, timesheetId: string, status: string, notes?: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) throw new BadRequestException('Invalid tenant');
+
+    return (this.prisma.timesheet as any).update({
+      where: { id: timesheetId, tenantId },
+      data: {
+        status,
+        ...(notes ? { notes } : {}),
+      },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            employeeId: true,
+          },
+        },
       },
     });
   }

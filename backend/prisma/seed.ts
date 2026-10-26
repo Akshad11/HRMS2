@@ -55,6 +55,8 @@ async function main() {
     { name: 'Verify & Approve Documents', code: 'employee_docs.verify', description: 'Review, approve, or reject employee-submitted credentials (KYC, visas, certifications)' },
     { name: 'Download Employee Documents', code: 'employee_docs.download', description: 'Download and export personnel files and compliance dossiers' },
     { name: 'Delete Employee Documents', code: 'employee_docs.delete', description: 'Archive or permanently delete obsolete employee records from the vault' },
+    { name: 'View All Attendance & Timesheets', code: 'attendance.view_all', description: 'View and audit organization-wide employee attendance records, daily clock-in/out logs, break sessions, and timesheets' },
+    { name: 'Manage Attendance & Timesheets', code: 'attendance.manage', description: 'Approve, reject, edit, and regularize employee attendance logs and timesheets' },
   ];
 
   const permissionsList = [];

@@ -6,6 +6,8 @@ import { PortalApiService } from '@/services/PortalApiService';
 import { useNotificationStore } from '@/stores/useNotificationStore';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import Link from 'next/link';
+import { HasPermission } from '@/components/shared/PermissionGuard';
 import {
   Clock,
   Play,
@@ -19,6 +21,7 @@ import {
   History,
   Briefcase,
   Layers,
+  Users,
 } from 'lucide-react';
 
 function formatMinutes(mins: number = 0): string {
@@ -151,10 +154,21 @@ export default function AttendancePage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        title="Time & Attendance Terminal"
-        description="Assigned shift tracking, multi-session clock-in/out, lunch & short break logging, and daily hours history."
-      />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <PageHeader
+          title="Time & Attendance Terminal"
+          description="Assigned shift tracking, multi-session clock-in/out, lunch & short break logging, and daily hours history."
+        />
+        <HasPermission anyPermission={['hr.manage', 'attendance.view_all', 'admin.full_access']}>
+          <Link
+            href="/portal/hr/attendance?tab=records"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg border border-indigo-500/30 transition-all shrink-0 self-start sm:self-auto cursor-pointer"
+          >
+            <Users className="h-4 w-4" />
+            Everyone&apos;s Attendance & Timesheets
+          </Link>
+        </HasPermission>
+      </div>
 
       {/* Main Terminal Widget */}
       <div className="p-6 md:p-8 bg-slate-900 border border-slate-800 rounded-3xl space-y-6 shadow-2xl">

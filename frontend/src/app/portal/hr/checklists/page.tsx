@@ -77,6 +77,217 @@ export const DEFAULT_CHECKLIST_TEMPLATES: ChecklistTemplate[] = [
   },
 ];
 
+// ─── Questionnaire Presets & Auto-Form Generator ────────────────────────────
+export interface QuestionnairePreset {
+  id: string;
+  name: string;
+  category: WorkflowCategory;
+  badge: string;
+  description: string;
+  count: number;
+  rawText: string;
+}
+
+export const PRESET_QUESTIONNAIRES: QuestionnairePreset[] = [
+  {
+    id: 'preset-onboarding-20',
+    name: '20-Point Comprehensive Employee Onboarding Protocol',
+    category: 'ONBOARDING',
+    badge: '20 Questions • Complete Protocol',
+    description: 'Mandatory identity verification, statutory tax forms, IT asset provisioning, bank accounts, and compliance manuals for new hires.',
+    count: 20,
+    rawText: `1. Government-Issued Photo Identity Card (Passport / Aadhaar / National ID) (File Upload)
+2. Signed Formal Employment Offer Letter & Appointment Contract (File Upload)
+3. Non-Disclosure & Corporate Confidentiality Agreement (NDA) (Checkbox)
+4. Permanent Residential Address Proof (Utility Bill / Lease Agreement) (File Upload)
+5. Personal Mobile Number & Emergency Contact Person with Phone (Text)
+6. Bank Account Title, Account Number & Branch Routing / IFSC Code (Text)
+7. Statutory Tax Identification Number (PAN / SSN / Tax ID) (Text)
+8. Highest Academic Degree Certificate or Graduation Transcript (File Upload)
+9. Previous Employer Relieving Letter & Experience Certificate (File Upload)
+10. Preferred Primary Workstation Laptop [Apple MacBook Pro 16", Dell XPS 15 Workstation, Lenovo ThinkPad X1 Carbon] (Select)
+11. Company Welcome Swag Pack T-Shirt Size [Small (S), Medium (M), Large (L), Extra Large (XL), 2XL] (Select)
+12. Dietary Restrictions, Allergies, or Special Medical Accommodations (Text)
+13. Target First Day Orientation & Physical Office Reporting Date (Date)
+14. Background Verification (BGV) Authorization & Consent Form Signed (Checkbox)
+15. Read & Acknowledged Corporate Employee Handbook & Ethics Guidelines (Checkbox)
+16. Read & Acknowledged IT Information Security & Data Protection Policy (Checkbox)
+17. Group Medical & Life Insurance Nominee Details (Full Name & Relationship) (Text)
+18. Health Insurance Dependent Declaration Form (Spouse / Children) (File Upload)
+19. Direct Reporting Manager 1-on-1 Introduction Meeting Scheduled (Date)
+20. Final HR Joining Formalities & Document Verification Sign-off (Checkbox)`,
+  },
+  {
+    id: 'preset-compliance-15',
+    name: '15-Point Annual Compliance, Ethics & InfoSec Audit',
+    category: 'ONBOARDING',
+    badge: '15 Questions • Annual Review',
+    description: 'Corporate governance checklist covering anti-bribery, conflict of interest, NDA renewals, 2FA validation, and security training.',
+    count: 15,
+    rawText: `1. Re-affirmed & Acknowledged Corporate Code of Business Conduct & Ethics (Checkbox)
+2. Completed Annual Anti-Bribery, Anti-Corruption & FCPA Certification (Checkbox)
+3. Disclose Any Outside Directorships, Secondary Employment, or Conflicts of Interest (Text)
+4. Conflict of Interest Annual Declaration & Attestation Form (File Upload)
+5. Confirmed Dual-Factor Authentication (2FA / MFA) Enabled on All Company Accounts (Checkbox)
+6. Incident Reporting: Did you observe or report any data breach or phishing attempt this year? (Text)
+7. Clean Desk & Cryptographic Screen Locking Policy Adherence Confirmed (Checkbox)
+8. Signed Annual Intellectual Property Assignment & Inventions Agreement (Checkbox)
+9. Current Residential Address for Hybrid / Remote Work Records (Text)
+10. Remote Home Office Security & Ergonomic Working Environment Status [Fully Compliant & Certified, Satisfactory Standard, Needs Ergonomic IT Support] (Select)
+11. Diversity, Inclusion & Prevention of Workplace Harassment (POSH) Course Completion Date (Date)
+12. POSH & Compliance Training Completion Certificate PDF (File Upload)
+13. Strict Non-Disclosure of Proprietary Algorithms, Source Code & Customer Data Re-affirmed (Checkbox)
+14. Emergency Contact Information Re-verified in Profile (Checkbox)
+15. Official Compliance Officer Review & Audit Clearance Sign-off (Checkbox)`,
+  },
+  {
+    id: 'preset-exit-15',
+    name: '15-Point Staff Exit, Handover & Asset Clearance Form',
+    category: 'OFFBOARDING',
+    badge: '15 Questions • Clearance Protocol',
+    description: 'Comprehensive exit checklist covering equipment returns, access decommissioning, knowledge transfer, and full & final settlement.',
+    count: 15,
+    rawText: `1. Formal Resignation Acceptance & Notice Period Waiver Approval (File Upload)
+2. Confirmed Last Working Day (LWD) on Payroll (Date)
+3. Detailed Knowledge Transfer (KT) & Project Documentation Dossier (File Upload)
+4. Designated Colleague / Manager Receiving Handover Responsibilities (Text)
+5. Corporate Laptop, Charger, and IT Accessories Returned to IT Support (Checkbox)
+6. External Monitors, Headsets, Security Tokens & YubiKeys Handed Over (Checkbox)
+7. Physical Office Building Access Card & Keys Returned to Security (Checkbox)
+8. Corporate Credit Card / Fuel Card Surrendered to Finance Desk (Checkbox)
+9. Forwarding Personal Email Address & Postal Address for Year-End Tax Slips (Text)
+10. Primary Reason for Separation [Career Growth & Better Opportunity, Higher Compensation, Higher Studies, Relocation / Personal, Health Reasons, Other] (Select)
+11. Candid Feedback, Management Observations & Improvement Suggestions (Text)
+12. Outstanding Business Expenses & Reimbursement Claims Status (Text)
+13. Completed Confidential Exit Interview Meeting with HR Department (Checkbox)
+14. Signed Post-Employment Non-Solicitation & Release Agreement (File Upload)
+15. Full & Final Settlement (FnF) Clearance Authorized by HR & Finance (Checkbox)`,
+  },
+];
+
+export function parseQuestionnaireText(rawText: string): ChecklistField[] {
+  if (!rawText || !rawText.trim()) return [];
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  const fields: ChecklistField[] = [];
+
+  lines.forEach((line, index) => {
+    let cleanLine = line.replace(/^(\d+[\.\)]\s*|Q\d+[:\.]\s*|[\*\-]\s*)/i, '').trim();
+    if (!cleanLine) return;
+
+    let detectedType: FieldType = 'TEXT';
+    let options: string[] | undefined = undefined;
+    let description: string | undefined = undefined;
+
+    // Check for explicit type tags e.g. "(File Upload)", "[Select: A, B, C]", "(Checkbox)"
+    const typeTagMatch = cleanLine.match(/[\(\[]\s*(file(?:\s*upload)?|checkbox|date|select|text)(?::\s*([^\)\]]+))?\s*[\)\]]$/i);
+    if (typeTagMatch) {
+      const tag = typeTagMatch[1].toLowerCase();
+      const explicitOptions = typeTagMatch[2];
+      cleanLine = cleanLine.replace(typeTagMatch[0], '').trim();
+
+      if (tag.includes('file')) detectedType = 'FILE_UPLOAD';
+      else if (tag.includes('check')) detectedType = 'CHECKBOX';
+      else if (tag.includes('date')) detectedType = 'DATE';
+      else if (tag.includes('select')) {
+        detectedType = 'SELECT';
+        if (explicitOptions) {
+          options = explicitOptions.split(',').map((o) => o.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+        }
+      } else if (tag.includes('text')) detectedType = 'TEXT';
+    }
+
+    // Check for bracketed options like [Option A, Option B]
+    const bracketOptionsMatch = cleanLine.match(/\[([^\]]+)\]/);
+    if (bracketOptionsMatch && detectedType !== 'SELECT') {
+      const rawOpts = bracketOptionsMatch[1];
+      const optList = rawOpts.split(',').map((o) => o.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      if (optList.length >= 2) {
+        detectedType = 'SELECT';
+        options = optList;
+        cleanLine = cleanLine.replace(bracketOptionsMatch[0], '').trim();
+      }
+    }
+
+    // Smart heuristic if type remains TEXT
+    if (detectedType === 'TEXT') {
+      const lower = cleanLine.toLowerCase();
+      if (
+        lower.includes('upload') ||
+        lower.includes('attach') ||
+        lower.includes('passport') ||
+        lower.includes('id card') ||
+        lower.includes('identity card') ||
+        lower.includes('certificate') ||
+        lower.includes('transcript') ||
+        lower.includes('document') ||
+        lower.includes('photo') ||
+        lower.includes('dossier') ||
+        lower.includes('scanned') ||
+        lower.includes('.pdf')
+      ) {
+        detectedType = 'FILE_UPLOAD';
+        description = 'Upload official supporting document in PDF or PNG format.';
+      } else if (
+        lower.includes('agree') ||
+        lower.includes('consent') ||
+        lower.includes('re-affirmed') ||
+        lower.includes('re-affirm') ||
+        lower.includes('affirm') ||
+        lower.includes('acknowledge') ||
+        lower.includes('confirmed') ||
+        lower.includes('confirm') ||
+        lower.includes('have you') ||
+        lower.includes('did you') ||
+        lower.includes('verify') ||
+        lower.includes('returned') ||
+        lower.includes('handover completed') ||
+        lower.includes('surrendered') ||
+        lower.includes('sign-off') ||
+        lower.includes('authorized') ||
+        lower.includes('signed')
+      ) {
+        detectedType = 'CHECKBOX';
+        description = 'Acknowledge and check box to confirm completion.';
+      } else if (
+        lower.includes('date') ||
+        lower.includes('when') ||
+        lower.includes('dob') ||
+        lower.includes('deadline') ||
+        lower.includes('timeline') ||
+        lower.includes('joining date') ||
+        lower.includes('effective date') ||
+        lower.includes('last working day')
+      ) {
+        detectedType = 'DATE';
+        description = 'Select the applicable date.';
+      } else if (lower.includes('choose') || lower.includes('select') || lower.includes('preference')) {
+        detectedType = 'SELECT';
+        options = options || ['Option 1', 'Option 2', 'Option 3'];
+        description = 'Select an option from the dropdown.';
+      } else {
+        detectedType = 'TEXT';
+        description = 'Provide the requested details or text response.';
+      }
+    }
+
+    fields.push({
+      id: `qf-${Date.now()}-${index + 1}-${Math.floor(Math.random() * 1000)}`,
+      label: cleanLine,
+      type: detectedType,
+      required: true,
+      options: options && options.length > 0 ? options : (detectedType === 'SELECT' ? ['Option A', 'Option B'] : undefined),
+      description: description || 'Mandatory checklist item.',
+    });
+  });
+
+  return fields;
+}
+
 function ChecklistsBuilderContent() {
   const { hasAnyPermission } = usePermissions();
   const addToast = useNotificationStore((state) => state.addToast);
@@ -106,6 +317,16 @@ function ChecklistsBuilderContent() {
   const [editorCategory, setEditorCategory] = useState<WorkflowCategory>('ONBOARDING');
   const [editorDescription, setEditorDescription] = useState('');
   const [editorFields, setEditorFields] = useState<ChecklistField[]>([]);
+
+  // ─── Questionnaire Importer Modal States ──────────────────────────────────
+  const [isQuestionnaireModalOpen, setIsQuestionnaireModalOpen] = useState(false);
+  const [isAppendingToEditor, setIsAppendingToEditor] = useState(false);
+  const [questionnaireMode, setQuestionnaireMode] = useState<'paste' | 'file' | 'presets'>('presets');
+  const [questionnaireRawText, setQuestionnaireRawText] = useState('');
+  const [parsedQuestions, setParsedQuestions] = useState<ChecklistField[]>([]);
+  const [importTitle, setImportTitle] = useState('New Comprehensive Questionnaire Form');
+  const [importCategory, setImportCategory] = useState<WorkflowCategory>('ONBOARDING');
+  const [importDescription, setImportDescription] = useState('Standard question requirements and document submission checklist.');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -228,6 +449,119 @@ function ChecklistsBuilderContent() {
     addToast({ type: 'info', title: 'Template Removed', message: 'Template was deleted successfully.' });
   };
 
+  // ─── Questionnaire Importer Handlers ──────────────────────────────────────
+  const handleOpenQuestionnaireModal = (appendToEditor: boolean = false) => {
+    setIsAppendingToEditor(appendToEditor);
+    const defaultPreset = PRESET_QUESTIONNAIRES[0];
+    setQuestionnaireRawText(defaultPreset.rawText);
+    setImportTitle(defaultPreset.name);
+    setImportCategory(defaultPreset.category);
+    setImportDescription(defaultPreset.description);
+    const parsed = parseQuestionnaireText(defaultPreset.rawText);
+    setParsedQuestions(parsed);
+    setQuestionnaireMode('presets');
+    setIsQuestionnaireModalOpen(true);
+  };
+
+  const handleSelectPreset = (preset: QuestionnairePreset) => {
+    setQuestionnaireRawText(preset.rawText);
+    setImportTitle(preset.name);
+    setImportCategory(preset.category);
+    setImportDescription(preset.description);
+    const parsed = parseQuestionnaireText(preset.rawText);
+    setParsedQuestions(parsed);
+  };
+
+  const handleRawTextChange = (text: string) => {
+    setQuestionnaireRawText(text);
+    const parsed = parseQuestionnaireText(text);
+    setParsedQuestions(parsed);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (!content) return;
+
+      if (file.name.endsWith('.json')) {
+        try {
+          const json = JSON.parse(content);
+          if (Array.isArray(json)) {
+            const formatted = json.map((item: any, i: number) => {
+              if (typeof item === 'string') return `${i + 1}. ${item}`;
+              return `${i + 1}. ${item.label || item.question || item.title || 'Question'} (${item.type || 'Text'})`;
+            }).join('\n');
+            setQuestionnaireRawText(formatted);
+            setParsedQuestions(parseQuestionnaireText(formatted));
+            setImportTitle(file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
+            addToast({ type: 'success', title: 'JSON Loaded', message: `Imported ${json.length} questions from ${file.name}.` });
+            return;
+          }
+        } catch {
+          addToast({ type: 'error', title: 'Invalid JSON', message: 'Could not parse JSON file.' });
+        }
+      }
+
+      setQuestionnaireRawText(content);
+      const parsed = parseQuestionnaireText(content);
+      setParsedQuestions(parsed);
+      setImportTitle(file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
+      addToast({
+        type: 'success',
+        title: 'File Parsed',
+        message: `Extracted ${parsed.length} questions from ${file.name}.`,
+      });
+    };
+    reader.readAsText(file);
+  };
+
+  const handleApplyQuestionnaire = () => {
+    if (parsedQuestions.length === 0) {
+      addToast({
+        type: 'warning',
+        title: 'No Questions',
+        message: 'Please paste questions or choose a preset before generating.',
+      });
+      return;
+    }
+
+    if (isAppendingToEditor) {
+      const newItems = parsedQuestions.map((q) => ({
+        ...q,
+        id: `f-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+      }));
+      setEditorFields((prev) => [...prev, ...newItems]);
+      setIsQuestionnaireModalOpen(false);
+      addToast({
+        type: 'success',
+        title: 'Questions Appended',
+        message: `Appended ${newItems.length} questions to the current template editor!`,
+      });
+    } else {
+      const newTpl: ChecklistTemplate = {
+        id: `tpl-questionnaire-${Date.now()}`,
+        title: importTitle.trim() || 'Imported Questionnaire Checklist',
+        category: importCategory,
+        description: importDescription.trim(),
+        fields: parsedQuestions,
+        createdAt: new Date().toISOString().split('T')[0],
+      };
+
+      setTemplates((prev) => [newTpl, ...prev]);
+      setSelectedTemplate(newTpl);
+      setIsQuestionnaireModalOpen(false);
+      addToast({
+        type: 'success',
+        title: '🎉 Full Checklist Auto-Created!',
+        message: `Successfully created "${newTpl.title}" with ${newTpl.fields.length} questions!`,
+      });
+    }
+  };
+
   const getCategoryBadge = (cat: WorkflowCategory) => {
     switch (cat) {
       case 'ONBOARDING':
@@ -272,13 +606,23 @@ function ChecklistsBuilderContent() {
             </p>
           </div>
 
-          <Button
-            onClick={handleOpenCreateModal}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-xl shadow-lg shrink-0 cursor-pointer z-10"
-          >
-            <Plus className="h-4 w-4" />
-            Create Checklist Template
-          </Button>
+          <div className="flex flex-wrap items-center gap-3 z-10">
+            <Button
+              onClick={() => handleOpenQuestionnaireModal(false)}
+              className="bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:from-emerald-700 hover:to-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-2xl shadow-xl shadow-emerald-950/40 shrink-0 cursor-pointer transition-all transform hover:scale-[1.02]"
+            >
+              <Sparkles className="h-4 w-4 text-emerald-200" />
+              Upload Questionnaire (15-20 Questions)
+            </Button>
+
+            <Button
+              onClick={handleOpenCreateModal}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-2xl shadow-lg shrink-0 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Create Checklist Template
+            </Button>
+          </div>
         </div>
 
         {/* Category Filter Pills */}
@@ -564,13 +908,22 @@ function ChecklistsBuilderContent() {
                     <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-indigo-400" /> Form Field Requirements Builder ({editorFields.length})
                     </span>
-                    <Button
-                      type="button"
-                      onClick={handleAddField}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 h-8 px-3 rounded-xl"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add Requirement Field
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => handleOpenQuestionnaireModal(true)}
+                        className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold text-xs gap-1.5 h-8 px-3 rounded-xl cursor-pointer"
+                      >
+                        <UploadCloud className="h-3.5 w-3.5" /> Import Questionnaire
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={handleAddField}
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 h-8 px-3 rounded-xl"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add Field
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="space-y-4">
@@ -666,6 +1019,309 @@ function ChecklistsBuilderContent() {
                   </Button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* ─── MODAL 2: Questionnaire Upload & Auto-Form Generator Modal ────── */}
+        {isQuestionnaireModalOpen && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-indigo-900/60 rounded-3xl p-6 sm:p-8 w-full max-w-4xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
+              {/* Modal Header */}
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-emerald-400">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black text-white flex items-center gap-2">
+                        Questionnaire Importer & Form Generator
+                        <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
+                          Auto-generate 15 to 20 Questions
+                        </Badge>
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Paste a questionnaire or upload a document/CSV/JSON. The engine auto-detects question types (Upload, Checkbox, Date, Select, Text) and creates the full checklist form instantly.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsQuestionnaireModalOpen(false)}
+                  className="text-slate-400 hover:text-white p-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Mode Selection Tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-1.5 bg-slate-950 border border-slate-800 rounded-2xl">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setQuestionnaireMode('presets')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      questionnaireMode === 'presets'
+                        ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" /> 15-20 Question Presets
+                  </button>
+                  <button
+                    onClick={() => setQuestionnaireMode('paste')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      questionnaireMode === 'paste'
+                        ? 'bg-indigo-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" /> Paste Questions Text
+                  </button>
+                  <button
+                    onClick={() => setQuestionnaireMode('file')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      questionnaireMode === 'file'
+                        ? 'bg-purple-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
+                  >
+                    <UploadCloud className="h-3.5 w-3.5" /> Upload File (.json / .csv / .txt)
+                  </button>
+                </div>
+
+                <div className="text-[11px] font-mono text-emerald-400 font-bold px-3">
+                  {parsedQuestions.length} Questions Detected
+                </div>
+              </div>
+
+              {/* Mode 1: Presets Quick Cards */}
+              {questionnaireMode === 'presets' && (
+                <div className="space-y-3">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
+                    Choose a Pre-Built 15-20 Question Questionnaire:
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {PRESET_QUESTIONNAIRES.map((preset) => {
+                      const isSelected = importTitle === preset.name;
+                      return (
+                        <div
+                          key={preset.id}
+                          onClick={() => handleSelectPreset(preset)}
+                          className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2.5 ${
+                            isSelected
+                              ? 'bg-emerald-950/40 border-emerald-500 shadow-xl ring-1 ring-emerald-500/50'
+                              : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
+                              {preset.badge}
+                            </Badge>
+                            {isSelected && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+                          </div>
+                          <h4 className="font-bold text-white text-xs leading-snug">{preset.name}</h4>
+                          <p className="text-[11px] text-slate-400 line-clamp-2">{preset.description}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Mode 2: Paste Raw Questionnaire */}
+              {questionnaireMode === 'paste' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                      Paste Raw Questions / Questionnaire (1 question per line):
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      Tip: Supports auto-detection or tags like (File Upload), (Checkbox), (Date), [Choice 1, Choice 2]
+                    </span>
+                  </div>
+                  <textarea
+                    rows={8}
+                    value={questionnaireRawText}
+                    onChange={(e) => handleRawTextChange(e.target.value)}
+                    placeholder={`1. Upload Government Identity Document (File Upload)\n2. Have you read and accepted the NDA? (Checkbox)\n3. Primary Bank Account & Routing Code (Text)\n4. Choose Workstation Model [MacBook Pro, XPS 15, ThinkPad] (Select)\n5. Target Joining Orientation Date (Date)...`}
+                    className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-4 text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                  />
+                </div>
+              )}
+
+              {/* Mode 3: File Upload */}
+              {questionnaireMode === 'file' && (
+                <div className="space-y-3">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
+                    Upload Questionnaire File:
+                  </label>
+                  <label className="flex flex-col items-center justify-center p-8 rounded-2xl border-2 border-dashed border-slate-800 hover:border-emerald-500/60 bg-slate-950/70 hover:bg-slate-950 cursor-pointer transition-all group">
+                    <UploadCloud className="h-10 w-10 text-emerald-400 mb-2 group-hover:scale-110 transition-transform" />
+                    <span className="text-xs font-bold text-white">Click or drag & drop questions file</span>
+                    <span className="text-[11px] text-slate-400 mt-1 font-mono">
+                      Accepts .json, .csv, .txt, or .md documents
+                    </span>
+                    <input
+                      type="file"
+                      accept=".json,.csv,.txt,.md"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* Form Metadata Settings */}
+              {!isAppendingToEditor && (
+                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-300">Generated Checklist Form Title</label>
+                    <Input
+                      value={importTitle}
+                      onChange={(e) => setImportTitle(e.target.value)}
+                      placeholder="e.g. 20-Point New Hire Onboarding Form"
+                      className="bg-slate-900 border-slate-800 text-white text-xs h-9"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-300">Target Category</label>
+                    <select
+                      value={importCategory}
+                      onChange={(e) => setImportCategory(e.target.value as WorkflowCategory)}
+                      className="w-full h-9 rounded-xl bg-slate-900 border border-slate-800 text-white text-xs px-3 font-medium"
+                    >
+                      <option value="ONBOARDING">🚀 Onboarding Employee</option>
+                      <option value="OFFBOARDING">🚪 Exiting / Offboarding</option>
+                      <option value="INTERVIEWING">🎯 Candidate Vetting</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Live Questions Preview Canvas */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-emerald-400" />
+                    Parsed Questions Preview ({parsedQuestions.length} Items Detected)
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const newQ: ChecklistField = {
+                        id: `qf-${Date.now()}-${parsedQuestions.length + 1}`,
+                        label: 'New Additional Question',
+                        type: 'TEXT',
+                        required: true,
+                        description: 'Please answer the question.',
+                      };
+                      setParsedQuestions((prev) => [...prev, newQ]);
+                    }}
+                    className="h-7 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 gap-1 rounded-lg"
+                  >
+                    <Plus className="h-3 w-3" /> Add Question
+                  </Button>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                  {parsedQuestions.map((q, idx) => (
+                    <div
+                      key={q.id}
+                      className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
+                        <span className="flex items-center justify-center h-5 w-5 rounded-full bg-slate-800 text-[10px] font-mono font-bold text-emerald-300 shrink-0">
+                          {idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={q.label}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setParsedQuestions((prev) =>
+                              prev.map((item) => (item.id === q.id ? { ...item, label: val } : item))
+                            );
+                          }}
+                          className="bg-transparent border-b border-transparent hover:border-slate-700 focus:border-indigo-500 text-white font-medium text-xs w-full focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          value={q.type}
+                          onChange={(e) => {
+                            const newType = e.target.value as FieldType;
+                            setParsedQuestions((prev) =>
+                              prev.map((item) =>
+                                item.id === q.id
+                                  ? {
+                                      ...item,
+                                      type: newType,
+                                      options: newType === 'SELECT' ? (item.options || ['Option 1', 'Option 2']) : undefined,
+                                    }
+                                  : item
+                              )
+                            );
+                          }}
+                          className="h-8 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-300 px-2 font-medium"
+                        >
+                          <option value="CHECKBOX">☑️ Checkbox</option>
+                          <option value="FILE_UPLOAD">📄 File Upload</option>
+                          <option value="TEXT">📝 Text Input</option>
+                          <option value="DATE">📅 Date</option>
+                          <option value="SELECT">🔘 Dropdown</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setParsedQuestions((prev) => prev.filter((item) => item.id !== q.id));
+                          }}
+                          className="text-slate-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-slate-900 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {parsedQuestions.length === 0 && (
+                    <div className="p-8 text-center bg-slate-950/60 rounded-2xl border border-slate-800 text-slate-500 text-xs font-mono">
+                      No questions detected yet. Paste questionnaire text or choose a preset above.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-800">
+                <span className="text-[11px] text-slate-400">
+                  Ready to generate <strong className="text-emerald-300">{parsedQuestions.length}</strong> checklist requirement items.
+                </span>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsQuestionnaireModalOpen(false)}
+                    className="border-slate-800 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleApplyQuestionnaire}
+                    className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs gap-2 px-6 shadow-xl shadow-emerald-950/50 cursor-pointer"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {isAppendingToEditor
+                      ? `Append ${parsedQuestions.length} Questions to Form`
+                      : `Auto-Create Full Checklist Form (${parsedQuestions.length} Questions)`}
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         )}

@@ -88,7 +88,7 @@ const rawPortalNavGroups: PortalNavGroup[] = [
         name: 'HR Operations',
         href: '/portal/hr',
         icon: Users,
-        anyPermission: ['hr.manage'],
+        anyPermission: ['hr.manage', 'attendance.view_all'],
         children: [
           { name: 'Employee Management', href: '/portal/hr/employees', icon: Users },
           { name: 'Departments & Permissions', href: '/portal/hr/permissions', icon: Building2 },
