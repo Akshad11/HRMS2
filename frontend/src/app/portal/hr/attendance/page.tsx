@@ -600,27 +600,27 @@ function AttendanceContent() {
         {activeTab === 'records' && (
           <div className="space-y-6">
             {/* Sub-tab Navigation */}
-            <div className="flex items-center justify-between gap-4 p-2 bg-slate-900 border border-slate-800 rounded-2xl">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-2 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
                   onClick={() => setRecordSubTab('attendance')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center ${
                     recordSubTab === 'attendance'
                       ? 'bg-indigo-600 text-white shadow-md'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800'
                   }`}
                 >
-                  <Clock className="h-4 w-4" /> Daily Clock-ins & Logins/Outs
+                  <Clock className="h-4 w-4 shrink-0" /> Daily Clock-ins & Logins/Outs
                 </button>
                 <button
                   onClick={() => setRecordSubTab('timesheets')}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 flex-1 sm:flex-none justify-center ${
                     recordSubTab === 'timesheets'
                       ? 'bg-indigo-600 text-white shadow-md'
                       : 'text-slate-400 hover:text-white hover:bg-slate-800'
                   }`}
                 >
-                  <FileText className="h-4 w-4" /> Organization Timesheets ({timesheetRecords.length})
+                  <FileText className="h-4 w-4 shrink-0" /> Organization Timesheets ({timesheetRecords.length})
                 </button>
               </div>
 
@@ -629,7 +629,7 @@ function AttendanceContent() {
                   onClick={handleExportAttendanceCSV}
                   variant="outline"
                   size="sm"
-                  className="border-slate-800 bg-slate-950 text-slate-300 hover:text-white text-xs gap-1.5 h-8 rounded-xl"
+                  className="border-slate-800 bg-slate-950 text-slate-300 hover:text-white text-xs gap-1.5 h-8 rounded-xl w-full sm:w-auto justify-center"
                 >
                   <Download className="h-3.5 w-3.5 text-indigo-400" /> Export CSV Report
                 </Button>
@@ -638,7 +638,7 @@ function AttendanceContent() {
 
             {/* SUB-VIEW A: DAILY ATTENDANCE & LOGINS / OUTS */}
             {recordSubTab === 'attendance' && (
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-6 shadow-xl">
                 {/* Filter Toolbar */}
                 <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
                   {/* Date Quick Controls */}
@@ -724,7 +724,7 @@ function AttendanceContent() {
 
                 {/* Live Master Attendance Table */}
                 <div className="overflow-x-auto rounded-2xl border border-slate-800">
-                  <table className="w-full text-left text-xs text-slate-300">
+                  <table className="w-full min-w-[820px] text-left text-xs text-slate-300">
                     <thead className="bg-slate-950/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800">
                       <tr>
                         <th className="p-4">Employee Details</th>
@@ -900,10 +900,10 @@ function AttendanceContent() {
 
             {/* SUB-VIEW B: ORGANIZATION TIMESHEETS */}
             {recordSubTab === 'timesheets' && (
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-6 shadow-xl">
                 {/* Filter Toolbar */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
                       <Calendar className="h-4 w-4 text-indigo-400" /> Timesheet Month:
                     </span>
@@ -923,8 +923,8 @@ function AttendanceContent() {
                     </Button>
                   </div>
 
-                  <div className="flex items-center gap-3 w-full sm:w-auto">
-                    <div className="relative w-full sm:w-60">
+                  <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                    <div className="relative flex-1 sm:w-60">
                       <Search className="absolute left-3 top-2 h-4 w-4 text-slate-400" />
                       <Input
                         placeholder="Search employee, project..."
@@ -948,7 +948,7 @@ function AttendanceContent() {
                 </div>
 
                 {/* Timesheet Summary KPIs */}
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
                     <span className="text-[11px] text-slate-400 font-bold block">Total Timesheet Entries</span>
                     <span className="text-xl font-black text-white">{timesheetRecords.length}</span>
@@ -975,7 +975,7 @@ function AttendanceContent() {
 
                 {/* Timesheets Data Table */}
                 <div className="overflow-x-auto rounded-2xl border border-slate-800">
-                  <table className="w-full text-left text-xs text-slate-300">
+                  <table className="w-full min-w-[760px] text-left text-xs text-slate-300">
                     <thead className="bg-slate-950/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800">
                       <tr>
                         <th className="p-4">Employee</th>
@@ -1076,9 +1076,9 @@ function AttendanceContent() {
 
         {/* TAB 1: STAFF ROSTER & SHIFT ASSIGNMENT TABLE */}
         {activeTab === 'roster' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-6 shadow-xl">
             {/* Filters Bar */}
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4 pb-2 border-b border-slate-800/80">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 pb-2 border-b border-slate-800/80">
               <div className="relative w-full md:w-80">
                 <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
@@ -1127,7 +1127,7 @@ function AttendanceContent() {
 
             {/* Employee Roster Table */}
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-300 border-collapse">
+              <table className="w-full min-w-[720px] text-left text-xs text-slate-300 border-collapse">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                     <th className="p-3 w-10">
@@ -1217,7 +1217,7 @@ function AttendanceContent() {
         {/* TAB 2: SHIFT TEMPLATES & CREATOR */}
         {activeTab === 'creator' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-white">Work Shift Patterns & Schedules</h3>
                 <p className="text-xs text-slate-400">Manage operational working hours and grace times across company teams.</p>
@@ -1225,7 +1225,7 @@ function AttendanceContent() {
 
               <Button
                 onClick={() => setIsCreateModalOpen(true)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 rounded-xl px-4"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 rounded-xl px-4 w-full sm:w-auto justify-center"
               >
                 <Plus className="h-4 w-4" /> Create New Shift Template
               </Button>
@@ -1292,7 +1292,7 @@ function AttendanceContent() {
 
         {/* TAB 3: ROSTER ANALYTICS */}
         {activeTab === 'analytics' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-6 shadow-xl">
             <div>
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <BarChart3 className="h-5 w-5 text-indigo-400" /> Roster Distribution & Shift Coverage
@@ -1334,8 +1334,8 @@ function AttendanceContent() {
 
         {/* MODAL 1: SINGLE EMPLOYEE SHIFT ASSIGNMENT */}
         {assignModalEmp && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-md space-y-6 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-md space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Clock className="h-5 w-5 text-indigo-400" />
@@ -1383,8 +1383,8 @@ function AttendanceContent() {
 
         {/* MODAL 2: BULK SHIFT ASSIGNMENT */}
         {isBulkModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-md space-y-6 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-md space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Users className="h-5 w-5 text-indigo-400" />
@@ -1431,8 +1431,8 @@ function AttendanceContent() {
 
         {/* MODAL 3: CREATE SHIFT PATTERN */}
         {isCreateModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-lg space-y-6 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-lg space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Plus className="h-5 w-5 text-indigo-400" />
@@ -1512,8 +1512,8 @@ function AttendanceContent() {
           const emp = selectedRecordForDetail.emp;
           const rec = selectedRecordForDetail.record;
           return (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-2xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-2xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center font-bold text-white text-sm">
@@ -1693,8 +1693,8 @@ function AttendanceContent() {
 
         {/* MODAL 5: TIMESHEET APPROVAL / REJECTION ACTION MODAL */}
         {actionTimesheet && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-md space-y-5 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-md space-y-5 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   {actionTimesheet.action === 'Approved' ? (

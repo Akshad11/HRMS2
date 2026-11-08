@@ -112,7 +112,7 @@ export default function PayrollPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-300">
+                  <table className="w-full min-w-[600px] text-left text-xs text-slate-300">
                     <thead className="bg-slate-950 text-slate-400 uppercase tracking-wider font-bold text-[10px]">
                       <tr>
                         <th className="p-3.5 rounded-l-xl">Pay Period</th>

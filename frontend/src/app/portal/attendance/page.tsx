@@ -162,7 +162,7 @@ export default function AttendancePage() {
         <HasPermission anyPermission={['hr.manage', 'attendance.view_all', 'admin.full_access']}>
           <Link
             href="/portal/hr/attendance?tab=records"
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg border border-indigo-500/30 transition-all shrink-0 self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg border border-indigo-500/30 transition-all shrink-0 w-full sm:w-auto cursor-pointer"
           >
             <Users className="h-4 w-4" />
             Everyone&apos;s Attendance & Timesheets
@@ -171,15 +171,15 @@ export default function AttendancePage() {
       </div>
 
       {/* Main Terminal Widget */}
-      <div className="p-6 md:p-8 bg-slate-900 border border-slate-800 rounded-3xl space-y-6 shadow-2xl">
+      <div className="p-4 sm:p-6 md:p-8 bg-slate-900 border border-slate-800 rounded-3xl space-y-6 shadow-2xl">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 font-bold flex items-center justify-center shrink-0">
-              <Clock className="h-7 w-7" />
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 font-bold flex items-center justify-center shrink-0">
+              <Clock className="h-6 w-6 sm:h-7 sm:w-7" />
             </div>
             <div>
-              <div className="flex items-center gap-3">
-                <h3 className="text-lg font-extrabold text-white">Daily Attendance Control</h3>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <h3 className="text-base sm:text-lg font-extrabold text-white">Daily Attendance Control</h3>
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold font-mono border ${
                     currentStatus === 'CLOCKED_IN'
@@ -355,13 +355,13 @@ export default function AttendancePage() {
       </div>
 
       {/* Attendance History Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-4 shadow-xl">
         <h3 className="text-sm font-bold text-white flex items-center gap-2">
           <Calendar className="h-4 w-4 text-indigo-400" /> Attendance History & Logs (60 Days)
         </h3>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
+          <table className="w-full min-w-[700px] text-left text-xs text-slate-300">
             <thead className="bg-slate-950 text-slate-400 uppercase tracking-wider font-bold text-[10px]">
               <tr>
                 <th className="p-3.5 rounded-l-xl">Date</th>

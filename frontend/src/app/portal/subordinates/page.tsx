@@ -502,7 +502,7 @@ export default function PortalSubordinatesPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[680px] text-left text-xs">
                       <thead className="bg-muted/40 border-b border-border font-semibold text-muted-foreground uppercase text-[10px]">
                         <tr>
                           <th className="py-3 px-4">Subordinate</th>
@@ -627,7 +627,7 @@ export default function PortalSubordinatesPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[720px] text-left text-xs">
                       <thead className="bg-muted/40 border-b border-border font-semibold text-muted-foreground uppercase text-[10px]">
                         <tr>
                           <th className="py-3 px-4">Subordinate</th>
@@ -736,7 +736,7 @@ export default function PortalSubordinatesPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[720px] text-left text-xs">
                       <thead className="bg-muted/40 border-b border-border font-semibold text-muted-foreground uppercase text-[10px]">
                         <tr>
                           <th className="py-3 px-4">Subordinate</th>

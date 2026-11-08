@@ -83,13 +83,13 @@ export default function EmployeeDashboardPage() {
   return (
     <div className="space-y-8">
       {/* Welcome Banner */}
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-900 border border-indigo-800/50 text-white shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="p-4 sm:p-6 md:p-8 rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-900 border border-indigo-800/50 text-white shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/30">
             <Sparkles className="h-3.5 w-3.5" />
             <span>Unified Permission Portal</span>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
             Welcome back, {user?.name || 'Team Member'}!
           </h1>
           <p className="text-xs text-indigo-200">
@@ -98,18 +98,18 @@ export default function EmployeeDashboardPage() {
         </div>
 
         {/* Quick Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <HasPermission permission="leave.apply">
-            <Link href="/portal/leave">
-              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 rounded-xl">
+            <Link href="/portal/leave" className="w-full sm:w-auto">
+              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5 rounded-xl w-full sm:w-auto justify-center">
                 <Plus className="h-3.5 w-3.5" />
                 Apply Leave
               </Button>
             </Link>
           </HasPermission>
           <HasPermission permission="helpdesk.create">
-            <Link href="/portal/helpdesk">
-              <Button size="sm" variant="outline" className="border-indigo-700 text-indigo-200 hover:bg-indigo-900/40 text-xs font-bold rounded-xl">
+            <Link href="/portal/helpdesk" className="w-full sm:w-auto">
+              <Button size="sm" variant="outline" className="border-indigo-700 text-indigo-200 hover:bg-indigo-900/40 text-xs font-bold rounded-xl w-full sm:w-auto justify-center">
                 Create Ticket
               </Button>
             </Link>

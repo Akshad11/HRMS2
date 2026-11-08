@@ -360,17 +360,30 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
       </aside>
 
       {/* ─── Mobile Top Header ────────────────────────────────────────── */}
-      <div className="md:hidden h-14 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-4 sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <button onClick={() => setIsMobileOpen(true)} className="p-2 text-slate-300 hover:text-white">
+      <div className="md:hidden h-14 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-3 sm:px-4 sticky top-0 z-40">
+        <div className="flex items-center gap-2.5">
+          <button 
+            onClick={() => setIsMobileOpen(true)} 
+            className="p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            aria-label="Open Navigation Menu"
+          >
             <Menu className="h-5 w-5" />
           </button>
           <span className="font-extrabold text-white text-sm">Employee Portal</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="h-7 w-7 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-xs">
+          <div className="h-8 w-8 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-xs ring-2 ring-indigo-500/30 shrink-0">
             {user?.name?.slice(0, 2) || 'EM'}
           </div>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-slate-300 hover:text-red-400 rounded-lg hover:bg-red-500/10 border border-slate-800 hover:border-red-500/20 text-xs font-bold transition-all cursor-pointer"
+            title="Sign Out"
+            aria-label="Sign Out"
+          >
+            <LogOut className="h-4 w-4 text-red-400 shrink-0" />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
         </div>
       </div>
 
@@ -379,13 +392,23 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
         <div className="md:hidden fixed inset-0 z-50 flex">
           <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsMobileOpen(false)} />
           <div className="relative w-4/5 max-w-xs bg-slate-900 flex flex-col h-full z-10 border-r border-slate-800 p-4 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <span className="font-extrabold text-white text-sm">Employee Portal</span>
-              <button onClick={() => setIsMobileOpen(false)} className="p-1 text-slate-400 hover:text-white">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-extrabold shadow-sm">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <span className="font-extrabold text-white text-sm">Employee Portal</span>
+              </div>
+              <button 
+                onClick={() => setIsMobileOpen(false)} 
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+                aria-label="Close Menu"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <nav className="flex-1 overflow-y-auto space-y-4">
+
+            <nav className="flex-1 overflow-y-auto space-y-4 pr-1">
               {filteredNavGroups.map((g) => (
                 <div key={g.group} className="space-y-1">
                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{g.group}</p>
@@ -396,7 +419,7 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
                         <Link
                           href={item.href}
                           onClick={() => setIsMobileOpen(false)}
-                          className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                          className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
                         >
                           <Icon className="h-4 w-4" />
                           <span>{item.name}</span>
@@ -408,7 +431,7 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
                                 key={c.name}
                                 href={c.href}
                                 onClick={() => setIsMobileOpen(false)}
-                                className="block px-2 py-1 text-[11px] text-slate-400 hover:text-white"
+                                className="block px-2 py-1 text-[11px] text-slate-400 hover:text-white transition-colors"
                               >
                                 {c.name}
                               </Link>
@@ -421,6 +444,29 @@ function EmployeePortalLayoutContent({ children }: { children: React.ReactNode }
                 </div>
               ))}
             </nav>
+
+            {/* Mobile Drawer User Card & Logout Option */}
+            <div className="pt-3 border-t border-slate-800 shrink-0 space-y-2">
+              <div className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <div className="h-8 w-8 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
+                  {user?.name?.slice(0, 2) || 'EM'}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-white truncate">{user?.name || 'Employee'}</p>
+                  <p className="text-[10px] text-slate-400 truncate">{user?.email}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setIsMobileOpen(false);
+                  handleLogout();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-bold transition-colors cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Log Out</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

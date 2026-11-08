@@ -904,7 +904,7 @@ function LeavePageContent() {
 
             {/* Leave Applications Table */}
             <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950">
-              <table className="w-full text-left text-xs text-slate-300">
+              <table className="w-full min-w-[760px] text-left text-xs text-slate-300">
                 <thead className="bg-slate-900 uppercase text-[10px] font-bold text-slate-400 tracking-wider border-b border-slate-800">
                   <tr>
                     <th className="p-3.5 pl-4">Applicant Staff</th>

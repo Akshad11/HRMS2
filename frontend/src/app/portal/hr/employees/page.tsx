@@ -263,7 +263,7 @@ function EmployeeDirectoryContent() {
         </div>
 
         {/* Metrics Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-5 bg-slate-900 rounded-2xl border border-slate-800 space-y-1">
             <span className="text-[10px] text-slate-400 font-bold uppercase block">Total Staff</span>
             <span className="text-2xl font-extrabold text-white">{filteredEmployees.length} Staff</span>
@@ -291,7 +291,7 @@ function EmployeeDirectoryContent() {
         </div>
 
         {/* Employee Directory Panel */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-6 shadow-xl">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -305,7 +305,7 @@ function EmployeeDirectoryContent() {
             {canCreateEmployee && (
               <Button
                 onClick={() => setIsAddEmpModalOpen(true)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 min-h-[40px] px-4 rounded-xl shadow-lg shrink-0 cursor-pointer"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 min-h-[40px] px-4 rounded-xl shadow-lg shrink-0 cursor-pointer w-full sm:w-auto justify-center"
               >
                 <UserPlus className="h-4 w-4" />
                 Onboard New Employee
@@ -324,11 +324,11 @@ function EmployeeDirectoryContent() {
                 className="bg-slate-950 border-slate-800 text-xs text-white pl-10 h-10 rounded-xl w-full"
               />
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
               <select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
-                className="bg-slate-950 border border-slate-800 text-xs rounded-xl px-3 py-2 text-white focus:outline-none h-10 cursor-pointer"
+                className="bg-slate-950 border border-slate-800 text-xs rounded-xl px-3 py-2 text-white focus:outline-none h-10 cursor-pointer flex-1 md:flex-none"
               >
                 <option value="all">All Departments</option>
                 {allDepartments.map((d) => (
@@ -338,7 +338,7 @@ function EmployeeDirectoryContent() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-slate-950 border border-slate-800 text-xs rounded-xl px-3 py-2 text-white focus:outline-none h-10 cursor-pointer"
+                className="bg-slate-950 border border-slate-800 text-xs rounded-xl px-3 py-2 text-white focus:outline-none h-10 cursor-pointer flex-1 md:flex-none"
               >
                 <option value="all">All Statuses</option>
                 <option value="active">Active Only</option>
@@ -351,7 +351,7 @@ function EmployeeDirectoryContent() {
 
           {/* Directory Table */}
           <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950">
-            <table className="w-full text-left text-xs text-slate-300">
+            <table className="w-full min-w-[720px] text-left text-xs text-slate-300">
               <thead className="bg-slate-900/90 uppercase text-[10px] font-bold text-slate-400 tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="p-3.5 pl-4">Staff Member</th>
@@ -432,8 +432,8 @@ function EmployeeDirectoryContent() {
 
         {/* Onboard Employee Modal */}
         {isAddEmpModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-lg space-y-6 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-lg space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <UserPlus className="h-5 w-5 text-indigo-400" />

@@ -527,7 +527,7 @@ export default function EmployeeDetailsPage() {
   const isEmployeeDeactivated = employee.status === 'Deactivated' || employee.status === 'Terminated';
 
   return (
-    <div className="space-y-8 select-none">
+    <div className="space-y-8 select-none w-full max-w-full min-w-0">
       {/* Top Navigation & Action Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link
@@ -537,43 +537,46 @@ export default function EmployeeDetailsPage() {
           <ArrowLeft className="h-4 w-4" /> Back to Directory
         </Link>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           {isEmployeeDeactivated ? (
             <Button
               variant="outline"
               onClick={handleToggleQuickStatus}
-              className="font-bold gap-2 text-xs border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+              className="font-bold gap-1.5 sm:gap-2 text-xs border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex-1 sm:flex-none justify-center whitespace-nowrap min-w-[130px]"
             >
-              <UserCheck className="h-4 w-4" /> Reactivate Access
+              <UserCheck className="h-4 w-4 shrink-0" /> Reactivate Access
             </Button>
           ) : (
             <Button
               variant="outline"
               onClick={handleToggleQuickStatus}
-              className="font-bold gap-2 text-xs border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              className="font-bold gap-1.5 sm:gap-2 text-xs border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex-1 sm:flex-none justify-center whitespace-nowrap min-w-[130px]"
             >
-              <AlertCircle className="h-4 w-4" /> Deactivate Access
+              <AlertCircle className="h-4 w-4 shrink-0" /> Deactivate Access
             </Button>
           )}
 
           <Button
             variant="outline"
             onClick={() => setIsResetModalOpen(true)}
-            className="font-bold gap-2 text-xs border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+            className="font-bold gap-1.5 sm:gap-2 text-xs border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex-1 sm:flex-none justify-center whitespace-nowrap min-w-[130px]"
           >
-            <KeyRound className="h-4 w-4" /> Reset Password
+            <KeyRound className="h-4 w-4 shrink-0" /> Reset Password
           </Button>
 
-          <Button onClick={handleOpenEditModal} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2 shadow-md">
-            <Edit3 className="h-4 w-4" /> Edit Employee Details
+          <Button 
+            onClick={handleOpenEditModal} 
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-1.5 sm:gap-2 text-xs shadow-md flex-1 sm:flex-none justify-center whitespace-nowrap min-w-[130px]"
+          >
+            <Edit3 className="h-4 w-4 shrink-0" /> Edit Employee
           </Button>
 
           <Button
             variant="outline"
             onClick={handleDeleteEmployee}
-            className="font-bold gap-2 text-xs border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+            className="font-bold gap-1.5 sm:gap-2 text-xs border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex-1 sm:flex-none justify-center whitespace-nowrap min-w-[130px]"
           >
-            <Trash2 className="h-4 w-4" /> Delete Employee
+            <Trash2 className="h-4 w-4 shrink-0" /> Delete Employee
           </Button>
         </div>
       </div>
@@ -605,15 +608,15 @@ export default function EmployeeDetailsPage() {
       )}
 
       {/* Header Banner Profile Card */}
-      <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-xs relative overflow-hidden">
+      <div className="bg-card border border-border rounded-3xl p-4 sm:p-6 md:p-8 shadow-xs relative overflow-hidden">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <div className="w-20 h-20 rounded-2xl bg-indigo-600/10 border-2 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-extrabold text-2xl flex items-center justify-center shadow-inner shrink-0">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 min-w-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-indigo-600/10 border-2 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-extrabold text-xl sm:text-2xl flex items-center justify-center shadow-inner shrink-0">
               {employee.firstName.charAt(0)}{employee.lastName.charAt(0)}
             </div>
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-extrabold text-foreground tracking-tight">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <h1 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight break-words">
                   {employee.firstName} {employee.lastName}
                 </h1>
                 <Badge
@@ -626,7 +629,7 @@ export default function EmployeeDetailsPage() {
               <p className="text-xs text-muted-foreground font-mono mt-1">
                 Employee ID: <strong className="text-foreground font-mono">{employee.employeeId}</strong>
               </p>
-              <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-muted-foreground mt-2">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-medium text-muted-foreground mt-2">
                 <span className="flex items-center gap-1.5 text-foreground font-semibold">
                   <Building2 className="h-3.5 w-3.5 text-indigo-500" />
                   {employee.department?.name || 'General Department'}
@@ -821,7 +824,7 @@ export default function EmployeeDetailsPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-mono text-xs font-bold">
                   {employeePermissions.length} Active Permissions
                 </div>
@@ -1278,26 +1281,30 @@ export default function EmployeeDetailsPage() {
 
       {/* Admin Reset Password Modal */}
       {isResetModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overflow-x-hidden">
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setIsResetModalOpen(false)} />
-          <div className="relative w-full max-w-md bg-card border border-border shadow-2xl rounded-2xl overflow-hidden z-10 p-6 space-y-6">
-            <div className="flex items-center justify-between border-b border-border pb-4">
+          <div className="relative w-full max-w-md bg-card border border-border shadow-2xl rounded-2xl overflow-hidden z-10 p-4 sm:p-6 space-y-4 sm:space-y-6 max-h-[90vh] flex flex-col my-auto">
+            <div className="flex items-center justify-between border-b border-border pb-3 sm:pb-4 shrink-0">
               <div className="flex items-center gap-2 text-foreground font-bold">
-                <KeyRound className="h-5 w-5 text-amber-500" />
-                <h3>Reset Employee Password</h3>
+                <KeyRound className="h-5 w-5 text-amber-500 shrink-0" />
+                <h3 className="text-sm sm:text-base font-bold">Reset Employee Password</h3>
               </div>
-              <button onClick={() => setIsResetModalOpen(false)} className="text-muted-foreground hover:text-foreground">
+              <button 
+                onClick={() => setIsResetModalOpen(false)} 
+                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted transition-colors"
+                aria-label="Close"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleResetPassword} className="space-y-4 text-xs">
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300 text-xs">
-                Resetting password for <strong>{employee.firstName} {employee.lastName}</strong> ({employee.email}). They will use this new password to access the portal.
+            <form onSubmit={handleResetPassword} className="space-y-4 text-xs overflow-y-auto pr-1">
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300 text-xs leading-relaxed break-words">
+                Resetting password for <strong>{employee.firstName} {employee.lastName}</strong> (<span className="break-all font-mono">{employee.email}</span>). They will use this new password to access the portal.
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-bold text-muted-foreground uppercase">New Password *</label>
+                <label className="font-bold text-muted-foreground uppercase text-[10px] sm:text-xs">New Password *</label>
                 <Input
                   type="password"
                   value={newPassword}
@@ -1309,7 +1316,7 @@ export default function EmployeeDetailsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-bold text-muted-foreground uppercase">Confirm New Password *</label>
+                <label className="font-bold text-muted-foreground uppercase text-[10px] sm:text-xs">Confirm New Password *</label>
                 <Input
                   type="password"
                   value={confirmPassword}
@@ -1320,14 +1327,14 @@ export default function EmployeeDetailsPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-                <Button type="button" variant="outline" onClick={() => setIsResetModalOpen(false)}>
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-border shrink-0">
+                <Button type="button" variant="outline" onClick={() => setIsResetModalOpen(false)} className="w-full sm:w-auto">
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={isResetting}
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2"
+                  className="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2"
                 >
                   <Lock className="h-4 w-4" />
                   {isResetting ? 'Resetting Password...' : 'Confirm Reset Password'}
@@ -1340,18 +1347,22 @@ export default function EmployeeDetailsPage() {
 
       {/* Admin Edit Modal */}
       {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overflow-x-hidden">
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setIsEditModalOpen(false)} />
-          <div className="relative w-full max-w-lg bg-card border border-border shadow-2xl rounded-2xl overflow-hidden z-10 p-6 space-y-6">
-            <div className="flex items-center justify-between border-b border-border pb-4">
+          <div className="relative w-full max-w-lg bg-card border border-border shadow-2xl rounded-2xl overflow-hidden z-10 p-4 sm:p-6 space-y-4 max-h-[90vh] flex flex-col my-auto">
+            <div className="flex items-center justify-between border-b border-border pb-3 sm:pb-4 shrink-0">
               <h3 className="text-base font-bold text-foreground">Edit Employee Profile</h3>
-              <button onClick={() => setIsEditModalOpen(false)} className="text-muted-foreground hover:text-foreground">
+              <button 
+                onClick={() => setIsEditModalOpen(false)} 
+                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted transition-colors"
+                aria-label="Close"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleUpdateEmployee} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleUpdateEmployee} className="space-y-4 text-xs overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase">First Name *</label>
                   <Input value={editFirstName} onChange={(e) => setEditFirstName(e.target.value)} required className="h-9 text-xs" />
@@ -1362,7 +1373,7 @@ export default function EmployeeDetailsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase">Work Email *</label>
                   <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} required className="h-9 text-xs" />
@@ -1393,7 +1404,7 @@ export default function EmployeeDetailsPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase">Department</label>
                   <select
@@ -1422,7 +1433,7 @@ export default function EmployeeDetailsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase">Branch Location</label>
                   <select
@@ -1456,11 +1467,11 @@ export default function EmployeeDetailsPage() {
                 <Input type="number" value={editSalary} onChange={(e) => setEditSalary(e.target.value)} className="h-9 text-xs font-mono font-bold" />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-                <Button type="button" variant="outline" onClick={() => setIsEditModalOpen(false)}>
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-border shrink-0">
+                <Button type="button" variant="outline" onClick={() => setIsEditModalOpen(false)} className="w-full sm:w-auto">
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isSaving} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+                <Button type="submit" disabled={isSaving} className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
                   {isSaving ? 'Saving Changes...' : 'Save Profile Changes'}
                 </Button>
               </div>

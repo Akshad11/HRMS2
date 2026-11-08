@@ -592,13 +592,13 @@ function ChecklistsBuilderContent() {
     <HasPermission permission="hr.manage">
       <div className="space-y-8">
         {/* Header Banner */}
-        <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-blue-950 via-indigo-950 to-slate-900 border border-indigo-800/50 text-white shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="p-4 sm:p-6 md:p-8 rounded-3xl bg-gradient-to-r from-blue-950 via-indigo-950 to-slate-900 border border-indigo-800/50 text-white shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
           <div className="space-y-1.5 z-10">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-bold border border-blue-500/30">
               <Sparkles className="h-3.5 w-3.5" />
               <span>Workflow & Requirements Builder</span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight">
               Checklists & Requirements Builder
             </h1>
             <p className="text-xs text-blue-200/80 max-w-2xl">
@@ -606,10 +606,10 @@ function ChecklistsBuilderContent() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 z-10">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 z-10 w-full md:w-auto">
             <Button
               onClick={() => handleOpenQuestionnaireModal(false)}
-              className="bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:from-emerald-700 hover:to-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-2xl shadow-xl shadow-emerald-950/40 shrink-0 cursor-pointer transition-all transform hover:scale-[1.02]"
+              className="bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:from-emerald-700 hover:to-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-2xl shadow-xl shadow-emerald-950/40 w-full sm:w-auto justify-center cursor-pointer transition-all transform hover:scale-[1.02]"
             >
               <Sparkles className="h-4 w-4 text-emerald-200" />
               Upload Questionnaire (15-20 Questions)
@@ -617,7 +617,7 @@ function ChecklistsBuilderContent() {
 
             <Button
               onClick={handleOpenCreateModal}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-2xl shadow-lg shrink-0 cursor-pointer"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 min-h-[42px] px-5 rounded-2xl shadow-lg w-full sm:w-auto justify-center cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               Create Checklist Template
@@ -626,10 +626,10 @@ function ChecklistsBuilderContent() {
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex items-center gap-2 p-2 bg-slate-900/80 rounded-2xl border border-slate-800 overflow-x-auto">
+        <div className="flex items-center gap-2 p-2 bg-slate-900/80 rounded-2xl border border-slate-800 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveCategoryFilter('ALL')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
               activeCategoryFilter === 'ALL'
                 ? 'bg-indigo-600 text-white shadow-md'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -639,7 +639,7 @@ function ChecklistsBuilderContent() {
           </button>
           <button
             onClick={() => setActiveCategoryFilter('ONBOARDING')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
               activeCategoryFilter === 'ONBOARDING'
                 ? 'bg-indigo-600 text-white shadow-md'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -649,7 +649,7 @@ function ChecklistsBuilderContent() {
           </button>
           <button
             onClick={() => setActiveCategoryFilter('OFFBOARDING')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
               activeCategoryFilter === 'OFFBOARDING'
                 ? 'bg-indigo-600 text-white shadow-md'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -659,7 +659,7 @@ function ChecklistsBuilderContent() {
           </button>
           <button
             onClick={() => setActiveCategoryFilter('INTERVIEWING')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
               activeCategoryFilter === 'INTERVIEWING'
                 ? 'bg-indigo-600 text-white shadow-md'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -851,8 +851,8 @@ function ChecklistsBuilderContent() {
 
         {/* Create / Edit Template Modal Builder */}
         {isEditorOpen && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 w-full max-w-3xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-3xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                 <div className="flex items-center gap-2">
                   <ListTodo className="h-5 w-5 text-indigo-400" />
@@ -904,11 +904,11 @@ function ChecklistsBuilderContent() {
 
                 {/* Field Builder Canvas */}
                 <div className="space-y-4 pt-2 border-t border-slate-800">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-indigo-400" /> Form Field Requirements Builder ({editorFields.length})
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-start sm:justify-end">
                       <Button
                         type="button"
                         onClick={() => handleOpenQuestionnaireModal(true)}
@@ -1025,17 +1025,17 @@ function ChecklistsBuilderContent() {
 
         {/* ─── MODAL 2: Questionnaire Upload & Auto-Form Generator Modal ────── */}
         {isQuestionnaireModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border border-indigo-900/60 rounded-3xl p-6 sm:p-8 w-full max-w-4xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-slate-900 border border-indigo-900/60 rounded-3xl p-4 sm:p-6 md:p-8 w-full max-w-4xl space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-emerald-400">
+                    <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-emerald-400 shrink-0">
                       <Sparkles className="h-5 w-5" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-black text-white flex items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-black text-white flex flex-wrap items-center gap-2">
                         Questionnaire Importer & Form Generator
                         <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
                           Auto-generate 15 to 20 Questions
@@ -1049,7 +1049,7 @@ function ChecklistsBuilderContent() {
                 </div>
                 <button
                   onClick={() => setIsQuestionnaireModalOpen(false)}
-                  className="text-slate-400 hover:text-white p-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 transition-colors"
+                  className="text-slate-400 hover:text-white p-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 transition-colors shrink-0"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1057,7 +1057,7 @@ function ChecklistsBuilderContent() {
 
               {/* Mode Selection Tabs */}
               <div className="flex flex-wrap items-center justify-between gap-3 p-1.5 bg-slate-950 border border-slate-800 rounded-2xl">
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     onClick={() => setQuestionnaireMode('presets')}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
@@ -1297,23 +1297,23 @@ function ChecklistsBuilderContent() {
 
               {/* Action Buttons */}
               <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-800">
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-400 text-center sm:text-left">
                   Ready to generate <strong className="text-emerald-300">{parsedQuestions.length}</strong> checklist requirement items.
                 </span>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <div className="flex flex-col-reverse sm:flex-row items-center gap-2 w-full sm:w-auto justify-end">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => setIsQuestionnaireModalOpen(false)}
-                    className="border-slate-800 text-xs"
+                    className="border-slate-800 text-xs w-full sm:w-auto"
                   >
                     Cancel
                   </Button>
                   <Button
                     type="button"
                     onClick={handleApplyQuestionnaire}
-                    className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs gap-2 px-6 shadow-xl shadow-emerald-950/50 cursor-pointer"
+                    className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs gap-2 px-6 shadow-xl shadow-emerald-950/50 cursor-pointer w-full sm:w-auto justify-center"
                   >
                     <Sparkles className="h-4 w-4" />
                     {isAppendingToEditor

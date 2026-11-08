@@ -307,8 +307,9 @@ export function CompanyAdminLayout({ children }: { children: React.ReactNode }) 
 
       {/* ─── Main Content Canvas ───────────────────────────────────────── */}
       <div
-        className="flex-1 flex flex-col min-h-screen transition-all duration-300 w-full"
-        style={{ paddingLeft: typeof window !== 'undefined' && window.innerWidth >= 768 ? (isCollapsed ? '72px' : '260px') : '0px' }}
+        className={`flex-1 flex flex-col min-h-screen transition-all duration-300 w-full min-w-0 max-w-full overflow-x-hidden ${
+          isCollapsed ? 'md:pl-[72px]' : 'md:pl-[260px]'
+        }`}
       >
         {/* Sticky Top Header */}
         <header className="sticky top-0 right-0 left-0 h-16 bg-card border-b border-border flex items-center justify-between px-4 sm:px-6 z-30 select-none shadow-xs shrink-0">
@@ -404,7 +405,7 @@ export function CompanyAdminLayout({ children }: { children: React.ReactNode }) 
         </header>
 
         {/* Canvas Body */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-8">
+        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto space-y-8 min-w-0">
           {children}
         </main>
 

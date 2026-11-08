@@ -39,13 +39,13 @@ export default function ApprovalsPage() {
         />
 
         {/* Leave Requests Queue */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4">
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-4">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Calendar className="h-4 w-4 text-indigo-400" /> Pending Leave Approvals
           </h3>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
+            <table className="w-full min-w-[640px] text-left text-xs text-slate-300">
               <thead className="bg-slate-950 text-slate-400 uppercase tracking-wider font-bold text-[10px]">
                 <tr>
                   <th className="p-3.5 rounded-l-xl">Employee</th>

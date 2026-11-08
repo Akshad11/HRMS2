@@ -827,7 +827,6 @@ export function checkPermission(userPermissions: string[], permission: string): 
       cleanUserPerms.has('employees.view_all') ||
       cleanUserPerms.has('employees.view') ||
       cleanUserPerms.has('employees.create') ||
-      cleanUserPerms.has('employees.edit') ||
       cleanUserPerms.has('employees.manage') ||
       cleanUserPerms.has('employee.create') ||
       cleanUserPerms.has('employee.manage') ||
