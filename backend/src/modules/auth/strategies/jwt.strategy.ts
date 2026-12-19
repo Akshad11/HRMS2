@@ -18,6 +18,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: any) {
+    if (payload.tempMfa) {
+      throw new UnauthorizedException('MFA verification required.');
+    }
     const user = await this.userRepo.findById(payload.sub);
     if (!user || !user.isActive) {
       throw new UnauthorizedException('User account is inactive or not found.');
@@ -27,6 +30,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       email: user.email,
       tenantId: user.tenantId,
       isMfaEnabled: user.isMfaEnabled,
+      isRootSeed: Boolean((user as any).isRootSeed),
+      customPermissions: (user as any).customPermissions || null,
+      impersonation: Boolean(payload.impersonation),
+      impersonatedBy: payload.impersonatedBy || null,
     };
   }
 }

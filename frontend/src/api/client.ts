@@ -11,9 +11,9 @@ import axios, {
 // ============================================================================
 
 export const STORAGE_KEYS = {
-  ACCESS_TOKEN: 'aegis-access-token',
-  REFRESH_TOKEN: 'aegis-refresh-token',
-  TENANT_ID: 'aegis-selected-tenant-id',
+  ACCESS_TOKEN: 'rostryx-access-token',
+  REFRESH_TOKEN: 'rostryx-refresh-token',
+  TENANT_ID: 'rostryx-selected-tenant-id',
 } as const;
 
 export const PUBLIC_ENDPOINTS: (string | RegExp)[] = [

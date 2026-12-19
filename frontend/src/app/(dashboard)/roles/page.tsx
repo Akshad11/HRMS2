@@ -183,7 +183,8 @@ export default function RolesPage() {
         name: createName,
         code: createCode.toLowerCase().replace(/\s+/g, '_'),
         description: createDescription,
-        tenantId: localStorage.getItem('aegis-selected-tenant-id') || '',
+        tenantId: null,
+        isTemplate: true,
         permissions: createPermissions,
       });
       addToast({ type: 'success', title: 'Role Created', message: `${createName} has been initialized.` });
@@ -215,7 +216,7 @@ export default function RolesPage() {
         id: cloningRole.id,
         name: cloneName,
         code: cloneCode.toLowerCase().replace(/\s+/g, '_'),
-        tenantId: cloningRole.tenantId,
+        tenantId: cloningRole.tenantId || '',
       });
       addToast({ type: 'success', title: 'Role Duplicated', message: `${cloningRole.name} duplicated as ${cloneName}.` });
       setIsCloneOpen(false);

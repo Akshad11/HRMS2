@@ -1,5 +1,12 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, ForbiddenException } from '@nestjs/common';
 import { TenantService } from './tenant.service';
+import {
+  CreateTenantDto,
+  ProvisionTenantAdminDto,
+  ResetTenantAdminPasswordDto,
+  ResetTenantUserPasswordDto,
+  UpdateTenantDto,
+} from './dto/tenant.dto';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RoleGuard } from '../../shared/guards/role.guard';
 import { PermissionGuard } from '../../shared/guards/permission.guard';
@@ -13,6 +20,7 @@ export class TenantController {
   constructor(private readonly tenantService: TenantService) {}
 
   @Get()
+  @Roles('super_admin', 'admin', 'tenant_admin', 'company_admin')
   @Permissions('tenant.view')
   async findAll(@CurrentUser() user: any) {
     if (!user.tenantId) {
@@ -23,6 +31,7 @@ export class TenantController {
   }
 
   @Get(':id')
+  @Roles('super_admin', 'admin', 'tenant_admin', 'company_admin')
   @Permissions('tenant.view')
   async findOne(@Param('id') id: string, @CurrentUser() user: any) {
     if (user.tenantId && user.tenantId !== id) {
@@ -34,13 +43,14 @@ export class TenantController {
   @Post()
   @Roles('super_admin')
   @Permissions('tenant.create')
-  async create(@Body() body: any) {
+  async create(@Body() body: CreateTenantDto) {
     return this.tenantService.create(body);
   }
 
   @Put(':id')
+  @Roles('super_admin')
   @Permissions('tenant.update')
-  async update(@Param('id') id: string, @Body() body: any, @CurrentUser() user: any) {
+  async update(@Param('id') id: string, @Body() body: UpdateTenantDto, @CurrentUser() user: any) {
     if (user.tenantId && user.tenantId !== id) {
       throw new ForbiddenException('Access denied. You can only modify your own tenant details.');
     }
@@ -48,10 +58,11 @@ export class TenantController {
   }
 
   @Post(':id/admin')
+  @Roles('super_admin')
   @Permissions('tenant.update')
   async createAdminUser(
     @Param('id') id: string,
-    @Body() body: { email: string; password?: string },
+    @Body() body: ProvisionTenantAdminDto,
     @CurrentUser() user: any
   ) {
     if (user.tenantId && user.tenantId !== id) {
@@ -61,10 +72,11 @@ export class TenantController {
   }
 
   @Post(':id/reset-admin-password')
+  @Roles('super_admin')
   @Permissions('tenant.update')
   async resetAdminPassword(
     @Param('id') id: string,
-    @Body() body: { userId?: string; email?: string; password?: string },
+    @Body() body: ResetTenantAdminPasswordDto,
     @CurrentUser() user: any
   ) {
     if (user.tenantId && user.tenantId !== id) {
@@ -74,17 +86,24 @@ export class TenantController {
   }
 
   @Post(':id/users/:userId/reset-password')
+  @Roles('super_admin')
   @Permissions('tenant.update')
   async resetUserPassword(
     @Param('id') id: string,
     @Param('userId') userId: string,
-    @Body() body: { password?: string },
+    @Body() body: ResetTenantUserPasswordDto,
     @CurrentUser() user: any
   ) {
     if (user.tenantId && user.tenantId !== id) {
       throw new ForbiddenException('Access denied. You can only reset passwords for your own tenant.');
     }
     return this.tenantService.resetAdminPassword(id, { ...body, userId });
+  }
+
+  @Post(':id/impersonate')
+  @Roles('super_admin')
+  async impersonateTenant(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.tenantService.impersonateTenant(id, user);
   }
 
   @Delete(':id')

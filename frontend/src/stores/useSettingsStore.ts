@@ -70,7 +70,7 @@ export const useSettingsStore = create<SettingsState>()(
       },
     }),
     {
-      name: 'aegis-admin-settings',
+      name: 'rostryx-admin-settings',
       merge: (persistedState: any, currentState: SettingsState) => {
         const settings = {
           ...DEFAULT_SETTINGS,

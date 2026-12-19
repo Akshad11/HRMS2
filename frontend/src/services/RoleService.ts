@@ -5,10 +5,11 @@ export interface Role {
   name: string;
   code: string;
   description?: string;
-  tenantId: string;
+  tenantId: string | null;
+  isTemplate?: boolean;
   permissions: string[];
   users?: number;
-  type?: 'Default' | 'Custom';
+  type?: 'Default' | 'Custom' | 'Template';
 }
 
 export class RoleService {
@@ -20,9 +21,10 @@ export class RoleService {
       code: r.code,
       description: r.description,
       tenantId: r.tenantId,
+      isTemplate: Boolean(r.isTemplate),
       permissions: r.permissions || r.rolePermissions?.map((rp: any) => rp.permission?.code) || [],
       users: r.userRoles?.length || 0,
-      type: r.code === 'super_admin' ? 'Default' : r.code === 'admin' ? 'Default' : 'Custom',
+      type: r.isTemplate ? 'Template' : r.code === 'super_admin' || r.code === 'admin' ? 'Default' : 'Custom',
     }));
   }
 
@@ -31,7 +33,8 @@ export class RoleService {
       name: roleData.name,
       code: roleData.code,
       description: roleData.description,
-      tenantId: roleData.tenantId,
+      tenantId: roleData.tenantId || undefined,
+      isTemplate: roleData.isTemplate,
       permissions: roleData.permissions,
     });
     const r = response.data;

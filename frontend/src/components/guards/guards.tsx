@@ -36,7 +36,7 @@ export function AuthGuard({ children }: GuardProps) {
 
   useEffect(() => {
     if (isMounted) {
-      const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('aegis-refresh-token') : null;
+      const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('rostryx-refresh-token') : null;
       const hasAuth = isAuthenticated && user && (getAccessToken() || refreshToken);
       const isPublicPath = checkIsPublicPath(pathname);
 
@@ -87,7 +87,7 @@ export function AuthGuard({ children }: GuardProps) {
     );
   }
 
-  const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('aegis-refresh-token') : null;
+  const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('rostryx-refresh-token') : null;
   const hasAuth = isAuthenticated && user && (getAccessToken() || refreshToken);
   const isPublicPath = checkIsPublicPath(pathname);
 
@@ -203,7 +203,7 @@ export function TenantGuard({ children, fallback = null }: { children: React.Rea
 
   if (!isMounted) return null;
 
-  const currentTenant = typeof window !== 'undefined' ? localStorage.getItem('aegis-selected-tenant-id') : null;
+  const currentTenant = typeof window !== 'undefined' ? localStorage.getItem('rostryx-selected-tenant-id') : null;
   if (!currentTenant) {
     return <>{fallback}</>;
   }

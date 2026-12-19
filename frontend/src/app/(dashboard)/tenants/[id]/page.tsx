@@ -8,7 +8,8 @@ import { MetricCard } from '@/components/shared/MetricCard';
 import { DataTable, ColumnDef } from '@/components/shared/DataTable';
 import { CopyableEmail } from '@/components/shared/CopyableEmail';
 import { useTenant, useUpdateTenantMutation, useCreateTenantAdminMutation, useResetTenantAdminPasswordMutation, useAuditLogs } from '@/hooks/queries';
-import { Tenant } from '@/services/TenantService';
+import { Tenant, TenantService } from '@/services/TenantService';
+import { useUserStore } from '@/stores/useUserStore';
 import { AuditLog } from '@/services/AuditService';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -49,6 +50,8 @@ interface TenantUser {
 export default function TenantDetailsPage() {
   const params = useParams();
   const router = useRouter();
+  const currentUser = useUserStore((s) => s.user);
+  const startImpersonation = useUserStore((s) => s.startImpersonation);
   const addToast = useNotificationStore((state) => state.addToast);
   
   const tenantId = params.id as string;
@@ -418,7 +421,45 @@ export default function TenantDetailsPage() {
         title={tenant.name}
         description={`Tenant workspace ID: ${tenant.id}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {currentUser?.isRootSeed && (
+              <Button
+                onClick={async () => {
+                  try {
+                    const res = await TenantService.impersonateTenant(tenant.id);
+                    startImpersonation({
+                      tenantUser: {
+                        id: currentUser.id,
+                        email: res.adminEmail,
+                        name: `${res.tenant.name} Admin`,
+                        role: 'admin',
+                        permissions: ['*'],
+                        tenantId: res.tenant.id,
+                      },
+                      accessToken: res.accessToken,
+                      refreshToken: res.refreshToken,
+                      tenantName: res.tenant.name,
+                    });
+                    addToast({
+                      type: 'success',
+                      title: 'Impersonation Active',
+                      message: `Logged in as Admin for ${res.tenant.name}.`,
+                    });
+                    router.push('/company');
+                  } catch (err: any) {
+                    addToast({
+                      type: 'error',
+                      title: 'Impersonation Failed',
+                      message: err?.message || 'Unable to login as tenant admin.',
+                    });
+                  }
+                }}
+                className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Login as Admin
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={() => handleOpenResetModal()}

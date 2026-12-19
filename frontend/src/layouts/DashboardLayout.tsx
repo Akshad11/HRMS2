@@ -8,11 +8,13 @@ import { useThemeStore } from '@/stores/useThemeStore';
 import { useSidebarStore } from '@/stores/useSidebarStore';
 import { useUserStore } from '@/stores/useUserStore';
 import { TenantService, Tenant } from '@/services/TenantService';
+import { AuditService } from '@/services/AuditService';
 import {
   LayoutDashboard,
   Building2,
   Shield,
   Key,
+  Users,
   Database,
   FileText,
   Activity,
@@ -48,6 +50,7 @@ const navItems: SidebarItem[] = [
   { name: 'Tenants', href: '/tenants', icon: Building2, permission: 'tenant.view' },
   { name: 'Roles', href: '/roles', icon: Shield, permission: 'role.manage' },
   { name: 'Permissions', href: '/permissions', icon: Key, permission: 'role.manage' },
+  { name: 'Users', href: '/users', icon: Users, permission: 'user.manage' },
   { name: 'Licenses', href: '/licenses', icon: Layers, permission: 'license.manage' },
   { name: 'Encryption Center', href: '/encryption', icon: Lock, permission: 'settings.update' },
   { name: 'Storage Config', href: '/storage', icon: Database, permission: 'settings.update' },
@@ -85,29 +88,48 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Guard Super Admin dashboard against non-super_admin users (e.g. Employees & Tenant Admins)
+  const [mounted, setMounted] = useState(false);
+
   useEffect(() => {
-    if (user) {
-      const role = (user.role || '').toLowerCase();
-      if (role !== 'super_admin') {
-        if (role === 'admin' || role === 'tenant_admin' || role === 'company_admin') {
-          router.replace('/company');
-        } else {
-          router.replace('/portal');
-        }
+    setMounted(true);
+  }, []);
+
+  // Guard Super Admin dashboard against unauthenticated & non-super_admin users
+  useEffect(() => {
+    if (!mounted) return;
+    if (!user) {
+      const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('rostryx-access-token');
+      if (!hasToken) {
+        router.replace('/super-login');
+      }
+      return;
+    }
+    const role = (user.role || '').toLowerCase();
+    if (role !== 'super_admin') {
+      if (role === 'admin' || role === 'tenant_admin' || role === 'company_admin') {
+        router.replace('/company');
+      } else {
+        router.replace('/portal');
       }
     }
-  }, [user, router]);
+  }, [mounted, user, router]);
 
   // Load tenants for selector
   useEffect(() => {
     TenantService.getTenants().then(setTenants);
   }, []);
 
-  // Close mobile drawer on route changes
+  // Close mobile drawer on route changes & log Super Admin navigation
   useEffect(() => {
     setMobileOpen(false);
-  }, [pathname, setMobileOpen]);
+    if (user && (user.role || '').toLowerCase() === 'super_admin' && pathname) {
+      AuditService.logEvent({
+        action: 'SUPER_ADMIN_TAB_VIEW',
+        resource: pathname,
+        target: pathname,
+      });
+    }
+  }, [pathname, setMobileOpen, user]);
 
   // Keyboard shortcut Ctrl+K / Cmd+K
   useEffect(() => {
@@ -130,6 +152,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const allowedNavItems = navItems.filter((item) => {
     if (!item.permission) return true;
     if (!user) return false;
+    if (user.isRootSeed) return true;
     const userPerms = (user as any).permissions || [];
     return userPerms.includes(item.permission);
   });

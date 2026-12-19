@@ -94,31 +94,24 @@ export default function SuperAdminDashboardPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [liveMetrics, setLiveMetrics] = useState<SystemMetricNode[]>([]);
+  const [dashboardStats, setDashboardStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function loadData() {
       try {
-        const tenantList = await TenantService.getTenants();
-        const logs = await AuditService.getLogs();
-        const point = await MonitoringService.getLiveMetricPoint();
-
-        const metrics: SystemMetricNode[] = [];
-        for (let i = 11; i >= 0; i--) {
-          const t = new Date(Date.now() - i * 60000);
-          const time = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-          metrics.push({
-            time,
-            cpu: Math.max(5, point.cpu + Math.floor(Math.random() * 10) - 5),
-            ram: Math.max(5, point.ram + Math.floor(Math.random() * 4) - 2),
-            dbPool: Math.max(1, point.dbPool + Math.floor(Math.random() * 2) - 1),
-            redisLatency: Math.max(1, point.redisLatency),
-          });
-        }
+        const [tenantList, logs, stats] = await Promise.all([
+          TenantService.getTenants(),
+          AuditService.getLogs(),
+          MonitoringService.getDashboardStats(),
+        ]);
 
         setTenants(tenantList);
         setAuditLogs(logs.slice(0, 6));
-        setLiveMetrics(metrics);
+        setDashboardStats(stats);
+        if (stats?.metrics) {
+          setLiveMetrics([stats.metrics]);
+        }
       } catch (err) {
         console.error(err);
       } finally {
@@ -128,9 +121,11 @@ export default function SuperAdminDashboardPage() {
     loadData();
   }, []);
 
-  const totalUsers = tenants.reduce((acc, t) => acc + (t.users || 5), 0);
+  const totalUsers = dashboardStats?.totalUsers ?? tenants.reduce((acc, t) => acc + (t.users || 0), 0);
   const formattedUsers = totalUsers >= 1000 ? `${(totalUsers / 1000).toFixed(1)}k` : String(totalUsers);
-  const activeTenants = tenants.filter((t) => t.isActive).length;
+  const activeTenants = dashboardStats?.activeTenants ?? tenants.filter((t) => t.isActive).length;
+  const livePoint = dashboardStats?.metrics;
+  const growthChartData = (dashboardStats?.tenantGrowth || []).map((g: any) => ({ name: g.month, tenants: g.tenants }));
 
   if (isLoading) return <DashboardSkeleton />;
 
@@ -156,34 +151,31 @@ export default function SuperAdminDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
         <StatsCard
           title="Total Workspaces"
-          value={tenants.length}
+          value={dashboardStats?.totalTenants ?? tenants.length}
           icon={Building2}
-          trend={{ value: '+12%', direction: 'up' }}
-          chartData={[{ value: 4 }, { value: 5 }, { value: 5 }, { value: 6 }]}
+          trend={{ value: `${activeTenants} Active`, direction: 'up' }}
+          chartData={growthChartData.map((g: any) => ({ value: g.tenants }))}
           color="#6366f1"
         />
         <StatsCard
-          title="Active Users"
+          title="Platform Users"
           value={formattedUsers}
           icon={Users}
-          trend={{ value: 'Active', direction: 'neutral' }}
-          chartData={[{ value: 200 }, { value: 220 }, { value: 240 }, { value: 248 }]}
+          trend={{ value: `${dashboardStats?.totalEmployees ?? 0} Employees`, direction: 'neutral' }}
           color="#10b981"
         />
         <StatsCard
-          title="System Uptime"
-          value="99.98%"
+          title="DB Latency"
+          value={`${livePoint?.redisLatency ?? 1} ms`}
           icon={Heart}
-          trend={{ value: 'Healthy', direction: 'up' }}
-          chartData={[{ value: 99.9 }, { value: 99.95 }, { value: 99.98 }, { value: 99.98 }]}
+          trend={{ value: 'PostgreSQL', direction: 'up' }}
           color="#14b8a6"
         />
         <StatsCard
-          title="API Throughput"
-          value="1.2k"
+          title="Audit Events"
+          value={String(dashboardStats?.auditLogsCount ?? auditLogs.length)}
           icon={Zap}
-          trend={{ value: 'req/s', direction: 'neutral' }}
-          chartData={[{ value: 900 }, { value: 1300 }, { value: 1100 }, { value: 1200 }]}
+          trend={{ value: 'Recorded', direction: 'neutral' }}
           color="#f59e0b"
         />
       </div>
@@ -214,7 +206,7 @@ export default function SuperAdminDashboardPage() {
 
           <div className="h-64 sm:h-72 w-full px-2 pb-4">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={tenantGrowthData} margin={{ top: 10, right: 16, left: -20, bottom: 0 }}>
+              <BarChart data={growthChartData} margin={{ top: 10, right: 16, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
@@ -237,28 +229,28 @@ export default function SuperAdminDashboardPage() {
 
           <div className="space-y-3 flex-1">
             <MetricCard
-              title="AWS Primary Storage"
-              value="72%"
-              progress={72}
-              limitLabel="720 GB / 1 TB"
-              statusLabel="Optimized"
+              title="Host CPU Utilization"
+              value={`${livePoint?.cpu ?? 0}%`}
+              progress={livePoint?.cpu ?? 0}
+              limitLabel={`${livePoint?.cpuCores ?? 1} CPU Core(s)`}
+              statusLabel={(livePoint?.cpu ?? 0) > 80 ? 'High' : 'Optimized'}
+              statusType={(livePoint?.cpu ?? 0) > 80 ? 'warning' : 'success'}
+            />
+            <MetricCard
+              title="System Memory (RAM)"
+              value={`${livePoint?.ram ?? 0}%`}
+              progress={livePoint?.ram ?? 0}
+              limitLabel={`${livePoint?.usedMemoryGb ?? 0} GB / ${livePoint?.totalMemoryGb ?? 0} GB`}
+              statusLabel={(livePoint?.ram ?? 0) > 85 ? 'Warning' : 'Normal'}
+              statusType={(livePoint?.ram ?? 0) > 85 ? 'warning' : 'default'}
+            />
+            <MetricCard
+              title="Active User Accounts"
+              value={String(livePoint?.dbPool ?? totalUsers)}
+              progress={Math.min(100, (livePoint?.dbPool ?? totalUsers) * 2)}
+              limitLabel={`DB Ping: ${livePoint?.redisLatency ?? 1} ms`}
+              statusLabel="Connected"
               statusType="success"
-            />
-            <MetricCard
-              title="Postgres DB Size"
-              value="45%"
-              progress={45}
-              limitLabel="45 GB / 100 GB"
-              statusLabel="Normal"
-              statusType="default"
-            />
-            <MetricCard
-              title="ElasticSearch Heap"
-              value="82%"
-              progress={82}
-              limitLabel="13.1 GB / 16 GB"
-              statusLabel="Warning"
-              statusType="warning"
             />
           </div>
         </div>

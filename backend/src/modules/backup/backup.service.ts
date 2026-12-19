@@ -108,47 +108,49 @@ export class BackupService {
       assets = [],
     } = data;
 
-    // 3. Execute database operations safely
+    // 3. Execute database operations atomically inside a transaction
     try {
-      // Purge existing transactional data for this tenant
-      await (this.db as any).attendance.deleteMany({ where: { tenantId } });
-      await (this.db as any).leaveRequest.deleteMany({ where: { tenantId } });
-      await (this.db as any).timesheet.deleteMany({ where: { tenantId } });
-      await (this.db as any).asset.deleteMany({ where: { tenantId } });
+      await this.db.client.$transaction(async (tx: any) => {
+        // Purge existing transactional data for this tenant
+        await tx.attendance.deleteMany({ where: { tenantId } });
+        await tx.leaveRequest.deleteMany({ where: { tenantId } });
+        await tx.timesheet.deleteMany({ where: { tenantId } });
+        await tx.asset.deleteMany({ where: { tenantId } });
 
-      // Restore core metadata & entities
-      if (departments.length) {
-        await (this.db as any).department.createMany({ data: departments.map((d: any) => ({ ...d, tenantId })), skipDuplicates: true });
-      }
-      if (designations.length) {
-        await (this.db as any).designation.createMany({ data: designations.map((d: any) => ({ ...d, tenantId })), skipDuplicates: true });
-      }
-      if (branches.length) {
-        await (this.db as any).branch.createMany({ data: branches.map((b: any) => ({ ...b, tenantId })), skipDuplicates: true });
-      }
-      if (shifts.length) {
-        await (this.db as any).shift.createMany({ data: shifts.map((s: any) => ({ ...s, tenantId })), skipDuplicates: true });
-      }
-      if (holidays.length) {
-        await (this.db as any).holiday.createMany({ data: holidays.map((h: any) => ({ ...h, tenantId })), skipDuplicates: true });
-      }
-      if (employees.length) {
-        await (this.db as any).employee.createMany({ data: employees.map((e: any) => ({ ...e, tenantId })), skipDuplicates: true });
-      }
+        // Restore core metadata & entities
+        if (departments.length) {
+          await tx.department.createMany({ data: departments.map((d: any) => ({ ...d, tenantId })), skipDuplicates: true });
+        }
+        if (designations.length) {
+          await tx.designation.createMany({ data: designations.map((d: any) => ({ ...d, tenantId })), skipDuplicates: true });
+        }
+        if (branches.length) {
+          await tx.branch.createMany({ data: branches.map((b: any) => ({ ...b, tenantId })), skipDuplicates: true });
+        }
+        if (shifts.length) {
+          await tx.shift.createMany({ data: shifts.map((s: any) => ({ ...s, tenantId })), skipDuplicates: true });
+        }
+        if (holidays.length) {
+          await tx.holiday.createMany({ data: holidays.map((h: any) => ({ ...h, tenantId })), skipDuplicates: true });
+        }
+        if (employees.length) {
+          await tx.employee.createMany({ data: employees.map((e: any) => ({ ...e, tenantId })), skipDuplicates: true });
+        }
 
-      // Restore transactional logs
-      if (attendances.length) {
-        await (this.db as any).attendance.createMany({ data: attendances.map((a: any) => ({ ...a, tenantId })), skipDuplicates: true });
-      }
-      if (leaveRequests.length) {
-        await (this.db as any).leaveRequest.createMany({ data: leaveRequests.map((l: any) => ({ ...l, tenantId })), skipDuplicates: true });
-      }
-      if (timesheets.length) {
-        await (this.db as any).timesheet.createMany({ data: timesheets.map((t: any) => ({ ...t, tenantId })), skipDuplicates: true });
-      }
-      if (assets.length) {
-        await (this.db as any).asset.createMany({ data: assets.map((ast: any) => ({ ...ast, tenantId })), skipDuplicates: true });
-      }
+        // Restore transactional logs
+        if (attendances.length) {
+          await tx.attendance.createMany({ data: attendances.map((a: any) => ({ ...a, tenantId })), skipDuplicates: true });
+        }
+        if (leaveRequests.length) {
+          await tx.leaveRequest.createMany({ data: leaveRequests.map((l: any) => ({ ...l, tenantId })), skipDuplicates: true });
+        }
+        if (timesheets.length) {
+          await tx.timesheet.createMany({ data: timesheets.map((t: any) => ({ ...t, tenantId })), skipDuplicates: true });
+        }
+        if (assets.length) {
+          await tx.asset.createMany({ data: assets.map((ast: any) => ({ ...ast, tenantId })), skipDuplicates: true });
+        }
+      });
     } catch (err: any) {
       throw new BadRequestException(`Restore failed: ${err.message || err}`);
     }

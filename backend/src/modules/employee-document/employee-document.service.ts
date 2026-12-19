@@ -109,10 +109,10 @@ export class EmployeeDocumentService {
 
     // Default self-only
     return {
-      allowedLevels: ['EMPLOYEE_VISIBLE'],
+      allowedLevels: isSelf ? ['EMPLOYEE_VISIBLE'] : [],
       isFullAdmin: false,
       isManager: false,
-      isSelf: true,
+      isSelf,
       userEmployeeId,
     };
   }

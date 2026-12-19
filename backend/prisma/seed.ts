@@ -40,6 +40,7 @@ async function main() {
     { name: 'Update Tenant', code: 'tenant.update', description: 'Modify tenant parameters' },
     { name: 'Delete Tenant', code: 'tenant.delete', description: 'Delete tenant nodes' },
     { name: 'Manage Roles', code: 'role.manage', description: 'Manage roles and permission maps' },
+    { name: 'Manage Platform Users', code: 'user.manage', description: 'Create, deactivate, and assign permissions to Super Admin and tenant users' },
     { name: 'Manage Licenses', code: 'license.manage', description: 'Manage plan customiser limits' },
     { name: 'Update Settings', code: 'settings.update', description: 'Modify platform settings' },
     { name: 'Export Audit Logs', code: 'audit.export', description: 'Export audit logs' },
@@ -69,52 +70,53 @@ async function main() {
     permissionsList.push(p);
   }
 
-  // ─── 4. Roles ─────────────────────────────────────────────────────────────
-  const superAdminRole = await prisma.role.upsert({
-    where: { code: 'super_admin' },
-    update: { tenantId: null },
-    create: {
-      tenantId: null,
-      name: 'Super Administrator',
-      code: 'super_admin',
-      description: 'Unrestricted platform-wide access',
-    },
-  });
+  // ─── 4. Roles (Global Templates + Tenant Roles) ─────────────────────────
+  const upsertRole = async (
+    tenantId: string | null,
+    name: string,
+    code: string,
+    description: string,
+    isTemplate = false,
+  ) => {
+    const existing = await prisma.role.findFirst({
+      where: { tenantId, code },
+    });
+    if (existing) {
+      return prisma.role.update({
+        where: { id: existing.id },
+        data: { name, description, isTemplate },
+      });
+    }
+    return prisma.role.create({
+      data: { tenantId, name, code, description, isTemplate },
+    });
+  };
 
-  const adminRole = await prisma.role.upsert({
-    where: { code: 'admin' },
-    update: {},
-    create: {
-      tenantId: tenant.id,
-      name: 'Administrator',
-      code: 'admin',
-      description: 'Full administrative access',
-    },
-  });
+  const superAdminRole = await upsertRole(
+    null,
+    'Super Administrator',
+    'super_admin',
+    'Unrestricted platform-wide access',
+    false,
+  );
 
-  const hrRole = await prisma.role.upsert({
-    where: { code: 'hr_manager' },
-    update: {},
-    create: {
-      tenantId: tenant.id,
-      name: 'HR Manager',
-      code: 'hr_manager',
-      description: 'Human Resources administration and document management',
-    },
-  });
+  // Global Default Role Templates for Tenant Seeding
+  const templateRoles = [
+    await upsertRole(null, 'Administrator', 'admin', 'Full administrative access for tenant organization', true),
+    await upsertRole(null, 'HR Manager', 'hr_manager', 'Human Resources administration and document management', true),
+    await upsertRole(null, 'Legal Manager', 'legal_manager', 'Legal compliance, contracts, NDA policies, and document vault management', true),
+    await upsertRole(null, 'Team Leader', 'team_leader', 'Team supervision, attendance & leave approvals for direct subordinates', true),
+    await upsertRole(null, 'Employee', 'employee', 'Standard employee self-service portal access', true),
+  ];
 
-  const legalRole = await prisma.role.upsert({
-    where: { code: 'legal_manager' },
-    update: {},
-    create: {
-      tenantId: tenant.id,
-      name: 'Legal Manager',
-      code: 'legal_manager',
-      description: 'Legal compliance, contracts, NDA policies, and document vault management',
-    },
-  });
+  // Seed Acme Corp Tenant Roles
+  const adminRole = await upsertRole(tenant.id, 'Administrator', 'admin', 'Full administrative access', false);
+  const hrRole = await upsertRole(tenant.id, 'HR Manager', 'hr_manager', 'Human Resources administration and document management', false);
+  const legalRole = await upsertRole(tenant.id, 'Legal Manager', 'legal_manager', 'Legal compliance, contracts, NDA policies, and document vault management', false);
+  await upsertRole(tenant.id, 'Team Leader', 'team_leader', 'Team supervision, attendance & leave approvals', false);
+  await upsertRole(tenant.id, 'Employee', 'employee', 'Standard employee self-service portal access', false);
 
-  for (const role of [superAdminRole, adminRole, hrRole, legalRole]) {
+  for (const role of [superAdminRole, adminRole, hrRole, legalRole, ...templateRoles]) {
     for (const perm of permissionsList) {
       await prisma.rolePermission.upsert({
         where: { roleId_permissionId: { roleId: role.id, permissionId: perm.id } },
@@ -137,12 +139,13 @@ async function main() {
         email: 'akshad.dhole14@gmail.com',
         passwordHash: adminHash,
         isActive: true,
+        isRootSeed: true,
       },
     });
   } else {
     superAdmin = await prisma.user.update({
       where: { id: superAdmin.id },
-      data: { tenantId: null },
+      data: { tenantId: null, isRootSeed: true },
     });
   }
 

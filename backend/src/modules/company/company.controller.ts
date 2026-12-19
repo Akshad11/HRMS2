@@ -9,27 +9,39 @@ import {
   Headers,
   Query,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { CompanyService } from './company.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
+import { PermissionGuard } from '../../shared/guards/permission.guard';
+import { Permissions } from '../../shared/decorators/permissions.decorator';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { Public } from '../../shared/decorators/public.decorator';
 import { isUuid } from '../../shared/utils/uuid.util';
 
 @Controller('company')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard)
 export class CompanyController {
-  constructor(private readonly companyService: CompanyService) {}
+  constructor(private readonly companyService: CompanyService) { }
 
-  private resolveTenantId(user: any, headerTenantId?: string, queryTenantId?: string): string {
+  private resolveTenantId(
+    user: any,
+    headerTenantId?: string,
+    queryTenantId?: string,
+    requireTenant = true,
+  ): string {
     if (user?.tenantId && isUuid(user.tenantId)) return user.tenantId;
     if (headerTenantId && isUuid(headerTenantId)) return headerTenantId;
     if (queryTenantId && isUuid(queryTenantId)) return queryTenantId;
+    if (requireTenant) {
+      throw new UnauthorizedException('Tenant context is required.');
+    }
     return '';
   }
 
   // ─── Dashboard Stats ───────────────────────────────────────────────────────
   @Get('dashboard/stats')
+  @Permissions('hr.manage', 'employees.view_all', 'attendance.view_all')
   async getDashboardStats(
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
@@ -41,17 +53,21 @@ export class CompanyController {
 
   // ─── Employees ─────────────────────────────────────────────────────────────
   @Get('employees')
+  @Permissions('employees.view_all', 'hr.manage', 'legal.contracts', 'legal.manage', 'documents.view')
   async getEmployees(
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
     @Query('tenantId') queryTenantId?: string,
     @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId, queryTenantId);
-    return this.companyService.getEmployees(tenantId, status);
+    return this.companyService.getEmployees(tenantId, status, page, limit);
   }
 
   @Post('employees')
+  @Permissions('employees.create', 'hr.manage')
   async createEmployee(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -62,6 +78,7 @@ export class CompanyController {
   }
 
   @Get('employees/:id')
+  @Permissions('employees.view_all', 'hr.manage', 'legal.contracts', 'legal.manage', 'documents.view')
   async getEmployeeById(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -72,6 +89,7 @@ export class CompanyController {
   }
 
   @Put('employees/:id')
+  @Permissions('employees.edit', 'hr.manage')
   async updateEmployee(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -83,6 +101,7 @@ export class CompanyController {
   }
 
   @Post('employees/:id/reset-password')
+  @Permissions('employees.edit', 'hr.manage')
   async resetEmployeePassword(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -94,6 +113,7 @@ export class CompanyController {
   }
 
   @Delete('employees/:id')
+  @Permissions('employees.delete', 'hr.manage')
   async deleteEmployee(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -114,6 +134,7 @@ export class CompanyController {
   }
 
   @Post('organization/departments')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async createDepartment(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -124,6 +145,7 @@ export class CompanyController {
   }
 
   @Put('organization/departments/:id')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async updateDepartment(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -135,6 +157,7 @@ export class CompanyController {
   }
 
   @Put('organization/departments/:id/permissions')
+  @Permissions('hr.manage', 'role.manage')
   async updateDepartmentPermissions(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -146,6 +169,7 @@ export class CompanyController {
   }
 
   @Delete('organization/departments/:id')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async deleteDepartment(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -165,6 +189,7 @@ export class CompanyController {
   }
 
   @Post('organization/designations')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async createDesignation(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -175,6 +200,7 @@ export class CompanyController {
   }
 
   @Put('organization/designations/:id')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async updateDesignation(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -186,6 +212,7 @@ export class CompanyController {
   }
 
   @Delete('organization/designations/:id')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async deleteDesignation(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -205,6 +232,7 @@ export class CompanyController {
   }
 
   @Post('organization/branches')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async createBranch(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -215,6 +243,7 @@ export class CompanyController {
   }
 
   @Put('organization/branches/:id')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async updateBranch(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -226,6 +255,7 @@ export class CompanyController {
   }
 
   @Delete('organization/branches/:id')
+  @Permissions('hr.manage', 'employees.edit', 'settings.update')
   async deleteBranch(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -237,6 +267,7 @@ export class CompanyController {
 
   // ─── Attendance ────────────────────────────────────────────────────────────
   @Get('attendance')
+  @Permissions('attendance.view_all', 'hr.manage')
   async getAttendances(
     @CurrentUser() user: any,
     @Query('date') date?: string,
@@ -260,6 +291,7 @@ export class CompanyController {
 
   // ─── Timesheets (HR View) ──────────────────────────────────────────────────
   @Get('timesheets')
+  @Permissions('attendance.view_all', 'timesheet.approve', 'hr.manage')
   async getAllTimesheets(
     @CurrentUser() user: any,
     @Query('date') date?: string,
@@ -280,6 +312,7 @@ export class CompanyController {
   }
 
   @Put('timesheets/:id/status')
+  @Permissions('timesheet.approve', 'attendance.configure', 'hr.manage')
   async updateTimesheetStatus(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -291,6 +324,7 @@ export class CompanyController {
   }
 
   @Post('attendance')
+  @Permissions('attendance.configure', 'hr.manage')
   async recordAttendance(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -302,6 +336,7 @@ export class CompanyController {
 
   // ─── Leave & Holidays ──────────────────────────────────────────────────────
   @Get('leave')
+  @Permissions('leave.view_all', 'hr.manage')
   async getLeaveRequests(
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
@@ -311,6 +346,7 @@ export class CompanyController {
   }
 
   @Post('leave')
+  @Permissions('leave.assign', 'leave.configure', 'hr.manage')
   async createLeaveRequest(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -321,6 +357,7 @@ export class CompanyController {
   }
 
   @Put('leave/:id/status')
+  @Permissions('leave.approve', 'leave.configure', 'hr.manage')
   async updateLeaveStatus(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -332,6 +369,7 @@ export class CompanyController {
   }
 
   @Get('leave/allocations')
+  @Permissions('leave.view_all', 'hr.manage')
   async getLeaveAllocations(
     @CurrentUser() user: any,
     @Query('employeeId') employeeId?: string,
@@ -342,6 +380,7 @@ export class CompanyController {
   }
 
   @Post('leave/allocations')
+  @Permissions('leave.assign', 'leave.configure', 'hr.manage')
   async upsertLeaveAllocation(
     @CurrentUser() user: any,
     @Body() body: { employeeId?: string; departmentId?: string; leaveType?: string; allocatedDays?: number },
@@ -352,6 +391,7 @@ export class CompanyController {
   }
 
   @Delete('leave/allocations/:id')
+  @Permissions('leave.assign', 'leave.configure', 'hr.manage')
   async deleteLeaveAllocation(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -371,6 +411,7 @@ export class CompanyController {
   }
 
   @Post('holidays')
+  @Permissions('attendance.configure', 'leave.configure', 'hr.manage')
   async createHoliday(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -381,6 +422,7 @@ export class CompanyController {
   }
 
   @Delete('holidays/:id')
+  @Permissions('attendance.configure', 'leave.configure', 'hr.manage')
   async deleteHoliday(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -401,6 +443,7 @@ export class CompanyController {
   }
 
   @Post('shifts')
+  @Permissions('attendance.configure', 'hr.manage')
   async createShift(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -411,6 +454,7 @@ export class CompanyController {
   }
 
   @Delete('shifts/:id')
+  @Permissions('attendance.configure', 'hr.manage')
   async deleteShift(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -421,6 +465,7 @@ export class CompanyController {
   }
 
   @Put('employees/:id/shift')
+  @Permissions('attendance.configure', 'hr.manage')
   async assignShiftToEmployee(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -432,6 +477,7 @@ export class CompanyController {
   }
 
   @Post('shifts/bulk-assign')
+  @Permissions('attendance.configure', 'hr.manage')
   async bulkAssignShift(
     @CurrentUser() user: any,
     @Body() body: { employeeIds: string[]; shiftId: string | null },
@@ -443,6 +489,7 @@ export class CompanyController {
 
   // ─── Payroll ───────────────────────────────────────────────────────────────
   @Get('payroll/config')
+  @Permissions('payroll.view_all', 'payroll.process', 'hr.manage')
   async getPayrollConfig(
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
@@ -452,6 +499,7 @@ export class CompanyController {
   }
 
   @Put('payroll/config')
+  @Permissions('payroll.process', 'hr.manage')
   async updatePayrollConfig(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -462,6 +510,7 @@ export class CompanyController {
   }
 
   @Post('payroll/run')
+  @Permissions('payroll.process', 'hr.manage')
   async runPayroll(
     @CurrentUser() user: any,
     @Body('month') month: string,
@@ -469,6 +518,16 @@ export class CompanyController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.companyService.runPayroll(tenantId, month);
+  }
+
+  @Get('payroll/runs')
+  @Permissions('payroll.view_all', 'payroll.process', 'hr.manage')
+  async getPayrollRuns(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getPayrollRuns(tenantId);
   }
 
   // ─── Assets ────────────────────────────────────────────────────────────────
@@ -482,6 +541,7 @@ export class CompanyController {
   }
 
   @Post('assets')
+  @Permissions('it.manage', 'asset.assign', 'hr.manage')
   async createAsset(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -492,6 +552,7 @@ export class CompanyController {
   }
 
   @Put('assets/:id')
+  @Permissions('it.manage', 'asset.assign', 'hr.manage')
   async updateAsset(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -503,6 +564,7 @@ export class CompanyController {
   }
 
   @Delete('assets/:id')
+  @Permissions('it.manage', 'asset.assign', 'hr.manage')
   async deleteAsset(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -523,6 +585,7 @@ export class CompanyController {
   }
 
   @Post('documents')
+  @Permissions('documents.upload', 'hr.manage', 'legal.manage')
   async createDocument(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -533,6 +596,7 @@ export class CompanyController {
   }
 
   @Put('documents/:id')
+  @Permissions('documents.upload', 'hr.manage', 'legal.manage')
   async updateDocument(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -544,6 +608,7 @@ export class CompanyController {
   }
 
   @Delete('documents/:id')
+  @Permissions('documents.delete', 'hr.manage', 'legal.manage')
   async deleteDocument(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -564,6 +629,7 @@ export class CompanyController {
   }
 
   @Post('recruitment/jobs')
+  @Permissions('recruitment.manage', 'hr.manage')
   async createJobOpening(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -584,6 +650,7 @@ export class CompanyController {
   }
 
   @Post('performance')
+  @Permissions('hr.manage', 'performance.view')
   async createPerformanceReview(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -614,6 +681,7 @@ export class CompanyController {
   }
 
   @Put('helpdesk/:id')
+  @Permissions('it.manage', 'hr.manage', 'helpdesk.view_all')
   async updateHelpdeskTicket(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -635,6 +703,7 @@ export class CompanyController {
   }
 
   @Post('announcements')
+  @Permissions('announcements.manage', 'hr.manage')
   async createAnnouncement(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -646,6 +715,7 @@ export class CompanyController {
 
   // ─── Audit Logs ───────────────────────────────────────────────────────────
   @Get('audit-logs')
+  @Permissions('audit.export', 'hr.manage')
   async getAuditLogs(
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
@@ -661,11 +731,12 @@ export class CompanyController {
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
-    const tenantId = this.resolveTenantId(user, headerTenantId);
+    const tenantId = this.resolveTenantId(user, headerTenantId, undefined, false);
     return this.companyService.getTenantBranding(tenantId);
   }
 
   @Put('branding')
+  @Permissions('settings.update', 'hr.manage')
   async updateTenantBranding(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -678,6 +749,7 @@ export class CompanyController {
   // ─── Attendance Management ────────────────────────────────────────────────
 
   @Get('attendance/stats')
+  @Permissions('attendance.view_all', 'hr.manage')
   async getAttendanceStats(
     @CurrentUser() user: any,
     @Query('date') date?: string,
@@ -688,6 +760,7 @@ export class CompanyController {
   }
 
   @Post('attendance/manual')
+  @Permissions('attendance.configure', 'hr.manage')
   async markManualAttendance(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -698,6 +771,7 @@ export class CompanyController {
   }
 
   @Post('attendance/bulk')
+  @Permissions('attendance.configure', 'hr.manage')
   async bulkMarkAttendance(
     @CurrentUser() user: any,
     @Body() body: { employeeIds: string[]; date: string; status: string },
@@ -708,6 +782,7 @@ export class CompanyController {
   }
 
   @Put('attendance/:id/regularize')
+  @Permissions('attendance.approve', 'attendance.configure', 'hr.manage')
   async regularizeAttendance(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -720,6 +795,7 @@ export class CompanyController {
 
   // ─── SMTP Credentials & Email Settings ─────────────────────────────────────
   @Get('smtp')
+  @Permissions('email.templates', 'email.manage', 'settings.update', 'hr.manage')
   async getSmtpConfig(
     @CurrentUser() user: any,
     @Headers('x-tenant-id') headerTenantId?: string,
@@ -729,6 +805,7 @@ export class CompanyController {
   }
 
   @Put('smtp')
+  @Permissions('email.manage', 'settings.update', 'hr.manage')
   async updateSmtpConfig(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -739,6 +816,7 @@ export class CompanyController {
   }
 
   @Post('smtp/test')
+  @Permissions('email.manage', 'settings.update', 'hr.manage')
   async testSmtpConnection(
     @CurrentUser() user: any,
     @Body() body: { testEmail: string; host?: string; port?: number; username?: string; password?: string; encryption?: string; fromEmail?: string; fromName?: string },
@@ -750,6 +828,7 @@ export class CompanyController {
 
   // ─── Email Templates & Management ──────────────────────────────────────────
   @Get('email-templates')
+  @Permissions('email.templates', 'email.broadcast', 'email.manage', 'hr.manage')
   async getEmailTemplates(
     @CurrentUser() user: any,
     @Query('category') category?: string,
@@ -760,6 +839,7 @@ export class CompanyController {
   }
 
   @Get('email-templates/:id')
+  @Permissions('email.templates', 'email.broadcast', 'email.manage', 'hr.manage')
   async getEmailTemplateById(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -770,6 +850,7 @@ export class CompanyController {
   }
 
   @Post('email-templates')
+  @Permissions('email.templates', 'email.manage', 'hr.manage')
   async createEmailTemplate(
     @CurrentUser() user: any,
     @Body() body: any,
@@ -780,6 +861,7 @@ export class CompanyController {
   }
 
   @Put('email-templates/:id')
+  @Permissions('email.templates', 'email.manage', 'hr.manage')
   async updateEmailTemplate(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -791,6 +873,7 @@ export class CompanyController {
   }
 
   @Delete('email-templates/:id')
+  @Permissions('email.templates', 'email.manage', 'hr.manage')
   async deleteEmailTemplate(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -801,6 +884,7 @@ export class CompanyController {
   }
 
   @Post('email-templates/send')
+  @Permissions('email.broadcast', 'email.templates', 'email.manage', 'hr.manage')
   async sendEmailToRecipient(
     @CurrentUser() user: any,
     @Body()
@@ -820,6 +904,7 @@ export class CompanyController {
   }
 
   @Post('email-templates/:id/test')
+  @Permissions('email.templates', 'email.manage', 'hr.manage')
   async sendTestTemplateEmail(
     @CurrentUser() user: any,
     @Param('id') id: string,
@@ -828,6 +913,141 @@ export class CompanyController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.companyService.sendTestTemplateEmail(tenantId, id, body);
+  }
+
+  // ─── Onboarding Tasks ──────────────────────────────────────────────────────
+  @Get('onboarding')
+  @Permissions('hr.manage', 'employees.view_all')
+  async getOnboardingTasks(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getOnboardingTasks(tenantId);
+  }
+
+  @Post('onboarding')
+  @Permissions('hr.manage', 'employees.create')
+  async createOnboardingTask(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createOnboardingTask(tenantId, body);
+  }
+
+  @Put('onboarding/:id')
+  @Permissions('hr.manage', 'employees.edit')
+  async updateOnboardingTask(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateOnboardingTask(tenantId, id, body);
+  }
+
+  @Delete('onboarding/:id')
+  @Permissions('hr.manage', 'employees.delete')
+  async deleteOnboardingTask(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.deleteOnboardingTask(tenantId, id);
+  }
+
+  // ─── Training Courses ──────────────────────────────────────────────────────
+  @Get('training')
+  @Permissions('hr.manage', 'training.view', 'employees.view_all')
+  async getTrainingCourses(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getTrainingCourses(tenantId);
+  }
+
+  @Post('training')
+  @Permissions('hr.manage')
+  async createTrainingCourse(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createTrainingCourse(tenantId, body);
+  }
+
+  @Put('training/:id')
+  @Permissions('hr.manage')
+  async updateTrainingCourse(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateTrainingCourse(tenantId, id, body);
+  }
+
+  @Delete('training/:id')
+  @Permissions('hr.manage')
+  async deleteTrainingCourse(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.deleteTrainingCourse(tenantId, id);
+  }
+
+  // ─── Approval Workflows ────────────────────────────────────────────────────
+  @Get('workflows')
+  @Permissions('hr.manage', 'settings.update')
+  async getApprovalWorkflows(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getApprovalWorkflows(tenantId);
+  }
+
+  @Post('workflows')
+  @Permissions('hr.manage', 'settings.update')
+  async createApprovalWorkflow(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createApprovalWorkflow(tenantId, body);
+  }
+
+  @Put('workflows/:id')
+  @Permissions('hr.manage', 'settings.update')
+  async updateApprovalWorkflow(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateApprovalWorkflow(tenantId, id, body);
+  }
+
+  @Delete('workflows/:id')
+  @Permissions('hr.manage', 'settings.update')
+  async deleteApprovalWorkflow(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.deleteApprovalWorkflow(tenantId, id);
   }
 }
 

@@ -4,7 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DrawerForm } from '@/components/shared/DrawerForm';
 import { usePlans, useUpdatePlanMutation } from '@/hooks/queries';
-import { LicensePlan } from '@/services/LicenseService';
+import { LicensePlan, LicenseService } from '@/services/LicenseService';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +15,7 @@ import { useNotificationStore } from '@/stores/useNotificationStore';
 
 export default function LicensesPage() {
   const addToast = useNotificationStore((state) => state.addToast);
+  const queryClient = useQueryClient();
 
   const { data: plans = [], isLoading } = usePlans();
   const updatePlan = useUpdatePlanMutation();
@@ -69,8 +71,16 @@ export default function LicensesPage() {
         });
         addToast({ type: 'success', title: 'Plan Updated', message: `${formName} limits modified.` });
       } else {
-        // Mock fallback/creation can update systems configurations
-        addToast({ type: 'info', title: 'Plan Action', message: 'Creating plan profiles requires registering database models.' });
+        await LicenseService.createCustomPlan({
+          name: formName,
+          price: formPrice,
+          maxTenants: 10,
+          maxUsers: Number(formUsersLimit),
+          maxStorageGb: Number(formStorageLimit),
+          features: parsedFeatures,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['plans'] });
+        addToast({ type: 'success', title: 'Plan Created', message: `${formName} profile created.` });
       }
       setIsDrawerOpen(false);
     } catch (err: any) {

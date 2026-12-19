@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { CompanyApiService } from '@/services/CompanyApiService';
 import { useNotificationStore } from '@/stores/useNotificationStore';
@@ -15,6 +15,42 @@ export default function AdminPayrollPage() {
   const [payrollData, setPayrollData] = useState<any>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [activePayslip, setActivePayslip] = useState<any>(null);
+
+  useEffect(() => {
+    CompanyApiService.getPayrollRuns()
+      .then((runs) => {
+        if (runs && runs.length > 0) {
+          setPayrollData(runs[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleDownloadPayslip = (slip: any) => {
+    const rows = [
+      ['Field', 'Value'],
+      ['Employee', slip.name],
+      ['Employee Code', slip.employeeCode],
+      ['Department', slip.department],
+      ['Month', slip.month],
+      ['Basic', slip.basic],
+      ['HRA', slip.hra],
+      ['Special Allowance', slip.specialAllowance],
+      ['Gross Salary', slip.grossSalary],
+      ['PF Deduction', slip.pfDeduction],
+      ['Tax Deduction', slip.taxDeduction],
+      ['Net Pay', slip.netSalary],
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `payslip_${slip.employeeCode || slip.id}_${slip.month.replace(/\s+/g, '_')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    addToast({ type: 'success', title: 'Payslip Downloaded', message: `Exported payslip for ${slip.name}.` });
+  };
 
   const handleRunPayroll = async () => {
     setIsRunning(true);
@@ -222,8 +258,8 @@ export default function AdminPayrollPage() {
               <Button onClick={() => setActivePayslip(null)} variant="outline" className="text-xs font-bold">
                 Close
               </Button>
-              <Button onClick={() => alert('Downloading PDF Payslip...')} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-2">
-                <Download className="h-4 w-4" /> Download PDF
+              <Button onClick={() => handleDownloadPayslip(activePayslip)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-2">
+                <Download className="h-4 w-4" /> Download Payslip CSV
               </Button>
             </div>
           </div>

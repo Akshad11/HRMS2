@@ -643,6 +643,71 @@ export class CompanyApiService {
     });
     return response.data;
   }
+
+  static async getPayrollRuns(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/payroll/runs');
+    return response.data || [];
+  }
+
+  // Onboarding Tasks
+  static async getOnboardingTasks(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/onboarding');
+    return response.data || [];
+  }
+
+  static async createOnboardingTask(dto: { title: string; category?: string; assigneeRole?: string; dueDays?: number; employeeId?: string }): Promise<any> {
+    const response = await apiClient.post('/company/onboarding', dto);
+    return response.data;
+  }
+
+  static async updateOnboardingTask(id: string, dto: any): Promise<any> {
+    const response = await apiClient.put(`/company/onboarding/${id}`, dto);
+    return response.data;
+  }
+
+  static async deleteOnboardingTask(id: string): Promise<void> {
+    await apiClient.delete(`/company/onboarding/${id}`);
+  }
+
+  // Training Courses
+  static async getTrainingCourses(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/training');
+    return response.data || [];
+  }
+
+  static async createTrainingCourse(dto: { title: string; category?: string; durationHours?: number; instructor?: string; enrolledCount?: number; completionRate?: number }): Promise<any> {
+    const response = await apiClient.post('/company/training', dto);
+    return response.data;
+  }
+
+  static async updateTrainingCourse(id: string, dto: any): Promise<any> {
+    const response = await apiClient.put(`/company/training/${id}`, dto);
+    return response.data;
+  }
+
+  static async deleteTrainingCourse(id: string): Promise<void> {
+    await apiClient.delete(`/company/training/${id}`);
+  }
+
+  // Approval Workflows
+  static async getApprovalWorkflows(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/workflows');
+    return response.data || [];
+  }
+
+  static async createApprovalWorkflow(dto: { name: string; module?: string; steps?: string[]; isActive?: boolean }): Promise<any> {
+    const response = await apiClient.post('/company/workflows', dto);
+    return response.data;
+  }
+
+  static async updateApprovalWorkflow(id: string, dto: any): Promise<any> {
+    const response = await apiClient.put(`/company/workflows/${id}`, dto);
+    return response.data;
+  }
+
+  static async deleteApprovalWorkflow(id: string): Promise<void> {
+    await apiClient.delete(`/company/workflows/${id}`);
+  }
 }
 
 export interface AttendanceSession {

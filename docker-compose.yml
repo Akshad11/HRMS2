@@ -17,7 +17,7 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: "5000"
       API_PREFIX: ${API_PREFIX:-api/v1}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:30003,https://hrms.payvit.in,http://hrms.payvit.in,https://hrms.payvit.in:30003,http://hrms.payvit.in:30003}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:30003,https://rostryx.domainname.in,http://rostryx.domainname.in,https://hrms.domainname.in,http://hrms.domainname.in,https://hrms.payvit.in,http://hrms.payvit.in,https://hrms.payvit.in:30003,http://hrms.payvit.in:30003}
       DATABASE_URL: "postgresql://${POSTGRES_USER:-shared_admin}:${POSTGRES_PASSWORD}@shared_postgres:5432/${POSTGRES_DB:-postgres}?schema=public"
       REDIS_HOST: shared_redis
       REDIS_PORT: "6379"

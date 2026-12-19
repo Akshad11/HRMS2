@@ -9,7 +9,7 @@ import { normalizeFileUrl } from '../../shared/utils/file-url.util';
 export class CompanyService {
   constructor(private readonly prisma: DatabaseService) { }
 
-  private async getValidTenantId(tenantIdInput?: string): Promise<string | null> {
+  private async getValidTenantId(tenantIdInput?: string, allowFallback = false): Promise<string | null> {
     if (tenantIdInput && tenantIdInput.trim()) {
       const cleanInput = tenantIdInput.trim();
       if (isUuid(cleanInput)) {
@@ -25,11 +25,26 @@ export class CompanyService {
       }
     }
 
-    const firstTenant = await this.prisma.tenant.findFirst();
-    if (firstTenant && isUuid(firstTenant.id)) {
-      return firstTenant.id;
+    if (allowFallback) {
+      const firstTenant = await this.prisma.tenant.findFirst();
+      if (firstTenant && isUuid(firstTenant.id)) {
+        return firstTenant.id;
+      }
     }
     return null;
+  }
+
+  private async ensureInTenant<T>(
+    delegate: { findFirst: (args: any) => Promise<T | null> },
+    id: string,
+    tenantId: string,
+    label: string,
+  ): Promise<T> {
+    const record = await delegate.findFirst({ where: { id, tenantId } });
+    if (!record) {
+      throw new NotFoundException(`${label} with ID ${id} not found.`);
+    }
+    return record;
   }
 
   // ─── 1. Dashboard & Stats ──────────────────────────────────────────────────
@@ -66,6 +81,59 @@ export class CompanyService {
     const openJobs = await this.prisma.jobOpening.count({ where: { tenantId, status: 'Open' } });
     const pendingApprovals = await this.prisma.leaveRequest.count({ where: { tenantId, status: 'Pending' } });
 
+    // Real 5-day attendance trend
+    const dayDates: { dateStr: string; day: string }[] = [];
+    for (let i = 4; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      dayDates.push({
+        dateStr: d.toISOString().split('T')[0],
+        day: d.toLocaleDateString('en-US', { weekday: 'short' }),
+      });
+    }
+    const recentAttendances = await this.prisma.attendance.findMany({
+      where: { tenantId, date: { in: dayDates.map((x) => x.dateStr) } },
+      select: { date: true, status: true },
+    });
+    const attendanceTrend = dayDates.map(({ dateStr, day }) => {
+      const dayRows = recentAttendances.filter((a) => a.date === dateStr);
+      return {
+        day,
+        present: dayRows.filter((a) => a.status === 'Present').length,
+        late: dayRows.filter((a) => a.status === 'Late').length,
+      };
+    });
+
+    // Real 6-month headcount growth
+    const allEmps = await this.prisma.employee.findMany({
+      where: { tenantId, status: 'Active' },
+      select: { joiningDate: true },
+    });
+    const headcountGrowth: { month: string; count: number }[] = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const endOfMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+      const label = endOfMonth.toLocaleString('en-US', { month: 'short' });
+      const count = allEmps.filter((e) => new Date(e.joiningDate) <= endOfMonth).length;
+      headcountGrowth.push({ month: label, count });
+    }
+
+    // Real pending leave requests & recent joiners
+    const [recentPendingLeaves, recentJoiners] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        where: { tenantId, status: 'Pending' },
+        include: { employee: { select: { firstName: true, lastName: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 4,
+      }),
+      this.prisma.employee.findMany({
+        where: { tenantId, status: 'Active' },
+        include: { department: { select: { name: true } } },
+        orderBy: { joiningDate: 'desc' },
+        take: 4,
+      }),
+    ]);
+
     return {
       totalEmployees,
       presentToday,
@@ -74,11 +142,24 @@ export class CompanyService {
       openJobs,
       pendingApprovals,
       attendanceRate: totalEmployees > 0 ? Math.round((presentToday / totalEmployees) * 100) : 100,
+      attendanceTrend,
+      headcountGrowth,
+      recentPendingLeaves,
+      recentJoiners,
+    };
+  }
+
+  private buildPagination(page?: number | string, limit?: number | string, defaultLimit = 500) {
+    const parsedLimit = limit ? Math.min(500, Math.max(1, Number(limit))) : defaultLimit;
+    const parsedPage = page ? Math.max(1, Number(page)) : 1;
+    return {
+      take: parsedLimit,
+      skip: (parsedPage - 1) * parsedLimit,
     };
   }
 
   // ─── 2. Employees ─────────────────────────────────────────────────────────
-  async getEmployees(tenantIdInput: string, status?: string) {
+  async getEmployees(tenantIdInput: string, status?: string, page?: number | string, limit?: number | string) {
     const tenantId = await this.getValidTenantId(tenantIdInput);
     if (!tenantId) return [];
 
@@ -88,6 +169,7 @@ export class CompanyService {
       whereClause.status = status;
     }
 
+    const { take, skip } = this.buildPagination(page, limit);
     const query: any = {
       where: whereClause,
       include: {
@@ -109,6 +191,8 @@ export class CompanyService {
         },
       },
       orderBy: { createdAt: 'desc' },
+      take,
+      skip,
     };
     const employees = await (this.prisma.employee as any).findMany(query);
     return employees.map((emp: any) => {
@@ -307,8 +391,8 @@ export class CompanyService {
   }
 
   async updateEmployee(tenantId: string, id: string, dto: any) {
-    const existingEmployee = await this.prisma.employee.findUnique({
-      where: { id },
+    const existingEmployee = await this.prisma.employee.findFirst({
+      where: { id, tenantId },
     });
 
     if (!existingEmployee) {
@@ -353,7 +437,7 @@ export class CompanyService {
       let targetUserId = existingEmployee.userId;
       if (!targetUserId) {
         const userByOldEmail = await this.prisma.user.findFirst({
-          where: { email: { equals: existingEmployee.email, mode: 'insensitive' } },
+          where: { tenantId, email: { equals: existingEmployee.email, mode: 'insensitive' } },
         });
         if (userByOldEmail) {
           targetUserId = userByOldEmail.id;
@@ -378,7 +462,7 @@ export class CompanyService {
 
       if (!targetUserId) {
         const userByOldEmail = await this.prisma.user.findFirst({
-          where: { email: { equals: existingEmployee.email, mode: 'insensitive' } },
+          where: { tenantId, email: { equals: existingEmployee.email, mode: 'insensitive' } },
         });
         if (userByOldEmail) {
           targetUserId = userByOldEmail.id;
@@ -508,6 +592,7 @@ export class CompanyService {
   }
 
   async updateDepartment(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.department, id, tenantId, 'Department');
     return this.prisma.department.update({
       where: { id },
       data: {
@@ -520,6 +605,7 @@ export class CompanyService {
   }
 
   async updateDepartmentPermissions(tenantId: string, id: string, permissions: string[]) {
+    await this.ensureInTenant(this.prisma.department, id, tenantId, 'Department');
     return (this.prisma.department as any).update({
       where: { id },
       data: { permissions },
@@ -527,6 +613,7 @@ export class CompanyService {
   }
 
   async deleteDepartment(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.department, id, tenantId, 'Department');
     return this.prisma.department.delete({
       where: { id },
     });
@@ -549,6 +636,7 @@ export class CompanyService {
   }
 
   async updateDesignation(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.designation, id, tenantId, 'Designation');
     return this.prisma.designation.update({
       where: { id },
       data: {
@@ -560,6 +648,7 @@ export class CompanyService {
   }
 
   async deleteDesignation(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.designation, id, tenantId, 'Designation');
     return this.prisma.designation.delete({
       where: { id },
     });
@@ -582,6 +671,7 @@ export class CompanyService {
   }
 
   async updateBranch(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.branch, id, tenantId, 'Branch');
     if (dto.isHeadquarters) {
       await this.prisma.branch.updateMany({
         where: { tenantId },
@@ -600,6 +690,7 @@ export class CompanyService {
   }
 
   async deleteBranch(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.branch, id, tenantId, 'Branch');
     return this.prisma.branch.delete({
       where: { id },
     });
@@ -758,6 +849,7 @@ export class CompanyService {
   }
 
   async deleteHoliday(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.holiday, id, tenantId, 'Holiday');
     return this.prisma.holiday.delete({ where: { id } });
   }
 
@@ -789,12 +881,14 @@ export class CompanyService {
   }
 
   async deleteShift(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.shift, id, tenantId, 'Shift');
     return this.prisma.shift.delete({
       where: { id },
     });
   }
 
   async assignShiftToEmployee(tenantId: string, employeeId: string, shiftId: string | null) {
+    await this.ensureInTenant(this.prisma.employee, employeeId, tenantId, 'Employee');
     return (this.prisma.employee as any).update({
       where: { id: employeeId },
       data: { shiftId: shiftId || null },
@@ -847,36 +941,35 @@ export class CompanyService {
   }
 
   async runPayroll(tenantId: string, month: string = 'July 2026') {
-    const employees = await this.prisma.employee.findMany({
-      where: { tenantId, status: 'Active' },
-      include: { department: true, designation: true },
-    });
+    const [employees, config, branding] = await Promise.all([
+      this.prisma.employee.findMany({
+        where: { tenantId, status: 'Active' },
+        include: { department: true, designation: true },
+      }),
+      this.getPayrollConfig(tenantId),
+      this.getTenantBranding(tenantId),
+    ]);
 
-    const branding = await this.getTenantBranding(tenantId);
     const currencySymbol = branding?.currencySymbol || '$';
+    const basicPct = (config?.basicPercentage ?? 50) / 100;
+    const hraPct = (config?.hraPercentage ?? 30) / 100;
+    const specialPct = Math.max(0, 1 - basicPct - hraPct);
+    const pfEnabled = config?.pfEnabled ?? true;
 
-    const payslips = employees.map((emp) => {
+    const computed = employees.map((emp) => {
       const baseSalary = emp.salary || 75000;
-      const basic = Math.round(baseSalary * 0.5);
-      const hra = Math.round(baseSalary * 0.3);
-      const specialAllowance = Math.round(baseSalary * 0.2);
+      const basic = Math.round(baseSalary * basicPct);
+      const hra = Math.round(baseSalary * hraPct);
+      const specialAllowance = Math.round(baseSalary * specialPct);
       const grossSalary = basic + hra + specialAllowance;
 
-      const pfDeduction = Math.round(basic * 0.12);
-      const taxDeduction = Math.round(grossSalary * 0.10);
+      const pfDeduction = pfEnabled ? Math.round(basic * 0.12) : 0;
+      const taxDeduction = Math.round(grossSalary * 0.1);
       const totalDeductions = pfDeduction + taxDeduction;
       const netSalary = grossSalary - totalDeductions;
 
       return {
-        id: `pay-${emp.id}-${Date.now()}`,
-        month,
-        employeeId: emp.id,
-        employeeCode: emp.employeeId,
-        name: `${emp.firstName} ${emp.lastName}`,
-        email: emp.email,
-        department: emp.department?.name || 'General',
-        designation: emp.designation?.title || 'Specialist',
-        currencySymbol,
+        emp,
         baseSalary,
         basic,
         hra,
@@ -886,18 +979,127 @@ export class CompanyService {
         taxDeduction,
         totalDeductions,
         netSalary,
-        status: 'Processed',
-        processedDate: new Date().toISOString().split('T')[0],
       };
     });
 
+    const totalGross = computed.reduce((sum, item) => sum + item.grossSalary, 0);
+    const totalDeductions = computed.reduce((sum, item) => sum + item.totalDeductions, 0);
+    const totalNet = computed.reduce((sum, item) => sum + item.netSalary, 0);
+    const processedDate = new Date().toISOString().split('T')[0];
+
+    const run = await this.prisma.payrollRun.create({
+      data: {
+        tenantId,
+        month,
+        totalGross,
+        totalDeductions,
+        totalNet,
+        employeeCount: computed.length,
+        status: 'Completed',
+        payslips: {
+          create: computed.map((c) => ({
+            tenantId,
+            employeeId: c.emp.id,
+            month,
+            basicSalary: c.basic,
+            hra: c.hra,
+            specialAllowance: c.specialAllowance,
+            grossSalary: c.grossSalary,
+            pfDeduction: c.pfDeduction,
+            taxDeduction: c.taxDeduction,
+            netPay: c.netSalary,
+            status: 'Paid',
+          })),
+        },
+      },
+    });
+
+    const payslips = computed.map((c) => ({
+      id: `pay-${c.emp.id}-${run.id.slice(0, 8)}`,
+      month,
+      employeeId: c.emp.id,
+      employeeCode: c.emp.employeeId,
+      name: `${c.emp.firstName} ${c.emp.lastName}`,
+      email: c.emp.email,
+      department: c.emp.department?.name || 'General',
+      designation: c.emp.designation?.title || 'Specialist',
+      currencySymbol,
+      baseSalary: c.baseSalary,
+      basic: c.basic,
+      hra: c.hra,
+      specialAllowance: c.specialAllowance,
+      grossSalary: c.grossSalary,
+      pfDeduction: c.pfDeduction,
+      taxDeduction: c.taxDeduction,
+      totalDeductions: c.totalDeductions,
+      netSalary: c.netSalary,
+      status: 'Processed',
+      processedDate,
+    }));
+
     return {
+      runId: run.id,
       month,
       processedCount: payslips.length,
-      totalDisbursed: payslips.reduce((sum, p) => sum + p.netSalary, 0),
+      totalDisbursed: totalNet,
       currencySymbol,
       payslips,
     };
+  }
+
+  async getPayrollRuns(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+    const branding = await this.getTenantBranding(tenantId);
+    const currencySymbol = branding?.currencySymbol || '$';
+
+    const runs = await this.prisma.payrollRun.findMany({
+      where: { tenantId },
+      include: {
+        payslips: {
+          include: {
+            employee: {
+              include: { department: true, designation: true },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 24,
+    });
+
+    return runs.map((run) => ({
+      id: run.id,
+      month: run.month,
+      processedCount: run.employeeCount,
+      totalDisbursed: run.totalNet,
+      totalGross: run.totalGross,
+      totalDeductions: run.totalDeductions,
+      status: run.status,
+      currencySymbol,
+      createdAt: run.createdAt,
+      payslips: run.payslips.map((p) => ({
+        id: p.id,
+        month: p.month,
+        employeeId: p.employeeId,
+        employeeCode: p.employee?.employeeId || '',
+        name: p.employee ? `${p.employee.firstName} ${p.employee.lastName}` : 'Employee',
+        email: p.employee?.email || '',
+        department: p.employee?.department?.name || 'General',
+        designation: p.employee?.designation?.title || 'Specialist',
+        currencySymbol,
+        basic: p.basicSalary,
+        hra: p.hra,
+        specialAllowance: p.specialAllowance,
+        grossSalary: p.grossSalary,
+        pfDeduction: p.pfDeduction,
+        taxDeduction: p.taxDeduction,
+        totalDeductions: p.pfDeduction + p.taxDeduction,
+        netSalary: p.netPay,
+        status: p.status,
+        processedDate: p.createdAt.toISOString().split('T')[0],
+      })),
+    }));
   }
 
   // ─── 8. Assets ────────────────────────────────────────────────────────────
@@ -925,6 +1127,7 @@ export class CompanyService {
   }
 
   async updateAsset(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.asset, id, tenantId, 'Asset');
     return this.prisma.asset.update({
       where: { id },
       data: {
@@ -938,6 +1141,7 @@ export class CompanyService {
   }
 
   async deleteAsset(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.asset, id, tenantId, 'Asset');
     return this.prisma.asset.delete({ where: { id } });
   }
 
@@ -1051,6 +1255,7 @@ export class CompanyService {
   }
 
   async updateDocument(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.document, id, tenantId, 'Document');
     const doc = await this.prisma.document.update({
       where: { id },
       data: {
@@ -1160,6 +1365,7 @@ export class CompanyService {
   }
 
   async updateHelpdeskTicket(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.helpdeskTicket, id, tenantId, 'HelpdeskTicket');
     return this.prisma.helpdeskTicket.update({
       where: { id },
       data: {
@@ -1203,7 +1409,7 @@ export class CompanyService {
 
   // ─── 15. Branding & Settings ──────────────────────────────────────────────
   async getTenantBranding(tenantId: string) {
-    const validTenantId = await this.getValidTenantId(tenantId);
+    const validTenantId = await this.getValidTenantId(tenantId, true);
     if (!validTenantId) {
       return {
         companyName: 'Company Portal',
@@ -1381,6 +1587,7 @@ export class CompanyService {
   }
 
   async regularizeAttendance(tenantId: string, attendanceId: string, dto: any) {
+    await this.ensureInTenant(this.prisma.attendance, attendanceId, tenantId, 'Attendance');
     return (this.prisma.attendance as any).update({
       where: { id: attendanceId },
       data: {
@@ -1461,7 +1668,7 @@ export class CompanyService {
   }
 
   // ─── 16. SMTP Credentials & Email Settings ─────────────────────────────────
-  async getSmtpConfig(tenantId: string) {
+  private async getRawSmtpConfig(tenantId: string) {
     const validTenantId = await this.getValidTenantId(tenantId);
     if (!validTenantId) {
       return {
@@ -1497,18 +1704,29 @@ export class CompanyService {
     return config;
   }
 
+  async getSmtpConfig(tenantId: string) {
+    const config = await this.getRawSmtpConfig(tenantId);
+    return {
+      ...config,
+      password: config?.password ? '********' : '',
+    };
+  }
+
   async updateSmtpConfig(tenantId: string, dto: any) {
     const validTenantId = await this.getValidTenantId(tenantId);
     if (!validTenantId) {
       throw new BadRequestException('Valid Tenant ID is required');
     }
-    return (this.prisma as any).smtpConfig.upsert({
+    const shouldUpdatePassword =
+      dto.password !== undefined && dto.password !== '********';
+
+    const saved = await (this.prisma as any).smtpConfig.upsert({
       where: { tenantId: validTenantId },
       update: {
         host: dto.host,
         port: Number(dto.port) || 587,
         username: dto.username,
-        password: dto.password,
+        ...(shouldUpdatePassword ? { password: dto.password } : {}),
         encryption: dto.encryption || 'TLS',
         fromEmail: dto.fromEmail,
         fromName: dto.fromName,
@@ -1519,20 +1737,27 @@ export class CompanyService {
         host: dto.host || 'smtp.gmail.com',
         port: Number(dto.port) || 587,
         username: dto.username || '',
-        password: dto.password || '',
+        password: shouldUpdatePassword ? dto.password : '',
         encryption: dto.encryption || 'TLS',
         fromEmail: dto.fromEmail || 'no-reply@company.com',
         fromName: dto.fromName || 'Acme HR System',
         isVerified: false,
       },
     });
+    return {
+      ...saved,
+      password: saved?.password ? '********' : '',
+    };
   }
 
   async testSmtpConnection(tenantId: string, dto: { testEmail: string; host?: string; port?: number; username?: string; password?: string; encryption?: string; fromEmail?: string; fromName?: string }) {
-    const config = await this.getSmtpConfig(tenantId);
+    const config = await this.getRawSmtpConfig(tenantId);
     const host = dto.host || config.host;
     let port = Number(dto.port) || config.port;
     const username = dto.username !== undefined ? dto.username : config.username;
+    if (dto.password === '********') {
+      dto.password = undefined;
+    }
     const password = dto.password !== undefined ? dto.password : config.password;
     const encryption = dto.encryption || config.encryption;
     const fromEmail = dto.fromEmail || config.fromEmail;
@@ -1893,7 +2118,7 @@ export class CompanyService {
 
   async sendTestTemplateEmail(tenantId: string, id: string, dto: { recipientEmail: string }) {
     const template = await this.getEmailTemplateById(tenantId, id);
-    const config = await this.getSmtpConfig(tenantId);
+    const config = await this.getRawSmtpConfig(tenantId);
 
     // Mock variable replacement
     let subject = template.subject;
@@ -1985,7 +2210,7 @@ export class CompanyService {
       throw new BadRequestException('Email body cannot be empty.');
     }
 
-    const config = await this.getSmtpConfig(tenantId);
+    const config = await this.getRawSmtpConfig(tenantId);
     if (!config || !config.host) {
       throw new BadRequestException(
         'SMTP mail server configuration is not set up. Please configure SMTP in Company Settings to send emails.',
@@ -2070,6 +2295,136 @@ export class CompanyService {
 
       throw new BadRequestException(`Email Dispatch Failed: ${err.message}`);
     }
+  }
+
+  // ─── 17. Onboarding Tasks ──────────────────────────────────────────────────
+  async getOnboardingTasks(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+    return this.prisma.onboardingTask.findMany({
+      where: { tenantId },
+      include: { employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createOnboardingTask(tenantId: string, dto: any) {
+    return this.prisma.onboardingTask.create({
+      data: {
+        tenantId,
+        employeeId: isUuid(dto.employeeId) ? dto.employeeId : null,
+        title: dto.title,
+        category: dto.category || 'General',
+        assigneeRole: dto.assigneeRole || 'HR',
+        dueDays: Number(dto.dueDays) || 7,
+        status: dto.status || 'Pending',
+      },
+    });
+  }
+
+  async updateOnboardingTask(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.onboardingTask, id, tenantId, 'OnboardingTask');
+    return this.prisma.onboardingTask.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title } : {}),
+        ...(dto.category !== undefined ? { category: dto.category } : {}),
+        ...(dto.assigneeRole !== undefined ? { assigneeRole: dto.assigneeRole } : {}),
+        ...(dto.dueDays !== undefined ? { dueDays: Number(dto.dueDays) } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
+  }
+
+  async deleteOnboardingTask(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.onboardingTask, id, tenantId, 'OnboardingTask');
+    return this.prisma.onboardingTask.delete({ where: { id } });
+  }
+
+  // ─── 18. Training Courses ──────────────────────────────────────────────────
+  async getTrainingCourses(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+    return this.prisma.trainingCourse.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createTrainingCourse(tenantId: string, dto: any) {
+    return this.prisma.trainingCourse.create({
+      data: {
+        tenantId,
+        title: dto.title,
+        category: dto.category || 'Compliance',
+        durationHours: Number(dto.durationHours) || 1,
+        instructor: dto.instructor || null,
+        enrolledCount: Number(dto.enrolledCount) || 0,
+        completionRate: Number(dto.completionRate) || 0,
+        status: dto.status || 'Active',
+      },
+    });
+  }
+
+  async updateTrainingCourse(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.trainingCourse, id, tenantId, 'TrainingCourse');
+    return this.prisma.trainingCourse.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title } : {}),
+        ...(dto.category !== undefined ? { category: dto.category } : {}),
+        ...(dto.durationHours !== undefined ? { durationHours: Number(dto.durationHours) } : {}),
+        ...(dto.instructor !== undefined ? { instructor: dto.instructor } : {}),
+        ...(dto.enrolledCount !== undefined ? { enrolledCount: Number(dto.enrolledCount) } : {}),
+        ...(dto.completionRate !== undefined ? { completionRate: Number(dto.completionRate) } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
+  }
+
+  async deleteTrainingCourse(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.trainingCourse, id, tenantId, 'TrainingCourse');
+    return this.prisma.trainingCourse.delete({ where: { id } });
+  }
+
+  // ─── 19. Approval Workflows ────────────────────────────────────────────────
+  async getApprovalWorkflows(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+    return this.prisma.approvalWorkflow.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createApprovalWorkflow(tenantId: string, dto: any) {
+    return this.prisma.approvalWorkflow.create({
+      data: {
+        tenantId,
+        name: dto.name,
+        module: dto.module || 'Leave',
+        steps: Array.isArray(dto.steps) ? dto.steps : [],
+        isActive: dto.isActive ?? true,
+      },
+    });
+  }
+
+  async updateApprovalWorkflow(tenantId: string, id: string, dto: any) {
+    await this.ensureInTenant(this.prisma.approvalWorkflow, id, tenantId, 'ApprovalWorkflow');
+    return this.prisma.approvalWorkflow.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.module !== undefined ? { module: dto.module } : {}),
+        ...(dto.steps !== undefined ? { steps: dto.steps } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+    });
+  }
+
+  async deleteApprovalWorkflow(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.approvalWorkflow, id, tenantId, 'ApprovalWorkflow');
+    return this.prisma.approvalWorkflow.delete({ where: { id } });
   }
 }
 

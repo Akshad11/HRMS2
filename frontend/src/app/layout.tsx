@@ -7,8 +7,8 @@ import { ToastContainer } from "@/components/ui/ToastContainer";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Aegis Admin Console",
-  description: "Enterprise SaaS Platform Management",
+  title: "Rostryx — Enterprise HRMS & Workforce Platform",
+  description: "Rostryx Multi-Tenant HRMS, Payroll, Attendance, and Compliance Platform",
 };
 
 export default function RootLayout({

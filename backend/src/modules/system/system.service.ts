@@ -1,253 +1,406 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as crypto from 'crypto';
+import * as os from 'os';
+import { DatabaseService } from '../../database/database.service';
+
+const DEFAULT_SETTINGS = {
+  branding: {
+    appName: 'Rostryx Admin Console',
+    companyName: 'Rostryx Platforms',
+    appLogo: '🛡️',
+    footerText: '© 2026 Rostryx. All rights reserved.',
+    supportEmail: 'support@rostryx.in',
+    primaryColor: '#4f46e5',
+    secondaryColor: '#0f172a',
+    accentColor: '#f59e0b',
+    radius: '0.5rem',
+    sidebarWidth: 260,
+  },
+  smtp: {
+    host: 'smtp.mailtrap.io',
+    port: 2525,
+    user: 'smtp_user',
+    secure: false,
+  },
+  notifications: {
+    emailNotifications: true,
+    slackNotifications: false,
+    webhookUrl: '',
+    systemAlertsEmail: 'alerts@rostryx.in',
+  },
+  storage: {
+    provider: 'local',
+    bucketName: 'rostryx-tenant-vault',
+    region: 'us-east-1',
+    endpoint: '',
+    maxUploadSizeMb: 50,
+  },
+  featureFlags: {
+    enableMfa: true,
+    enableSso: false,
+    enableAuditLogs: true,
+    enableStorageLimits: true,
+    enableReports: true,
+  },
+};
+
+const DEFAULT_PLANS = [
+  {
+    id: 'starter',
+    name: 'Starter Plan',
+    price: '$49/mo',
+    maxTenants: 5,
+    maxUsers: 10,
+    maxStorageGb: 10,
+    features: ['MFA Auth', 'Base Support'],
+  },
+  {
+    id: 'professional',
+    name: 'Professional Plan',
+    price: '$199/mo',
+    maxTenants: 50,
+    maxUsers: 100,
+    maxStorageGb: 500,
+    features: ['MFA Auth', 'SSO Access', 'API Access'],
+  },
+  {
+    id: 'enterprise',
+    name: 'Enterprise Plan',
+    price: 'Custom',
+    maxTenants: 500,
+    maxUsers: 1000,
+    maxStorageGb: 5000,
+    features: ['All Features', 'Premium Support', 'Audit Exports'],
+  },
+];
 
 @Injectable()
 export class SystemService {
-  private readonly dataDir = path.join(process.cwd(), 'data');
-  private readonly settingsFile = path.join(this.dataDir, 'settings.json');
-  private readonly apiKeysFile = path.join(this.dataDir, 'api-keys.json');
-  private readonly backupsFile = path.join(this.dataDir, 'backups.json');
-  private readonly plansFile = path.join(this.dataDir, 'plans.json');
+  private readonly backupsDir = path.join(process.cwd(), 'data', 'backups');
 
-  constructor() {
-    this.ensureDirectoryAndFilesExist();
-  }
-
-  private ensureDirectoryAndFilesExist() {
-    if (!fs.existsSync(this.dataDir)) {
-      fs.mkdirSync(this.dataDir, { recursive: true });
-    }
-
-    // Default settings
-    if (!fs.existsSync(this.settingsFile)) {
-      const defaultSettings = {
-        branding: {
-          appName: 'Aegis Admin Console',
-          companyName: 'Aegis Platforms Group',
-          appLogo: '🛡️',
-          footerText: '© 2026 Aegis Platforms Group. All rights reserved.',
-          supportEmail: 'support@aegis.com',
-          primaryColor: '#4f46e5',
-          secondaryColor: '#0f172a',
-          accentColor: '#f59e0b',
-          radius: '0.5rem',
-          sidebarWidth: 260,
-        },
-        smtp: {
-          host: 'smtp.mailtrap.io',
-          port: 2525,
-          user: 'smtp_user',
-          secure: false,
-        },
-        notifications: {
-          emailNotifications: true,
-          slackNotifications: false,
-          webhookUrl: '',
-          systemAlertsEmail: 'alerts@aegis.com',
-        },
-        storage: {
-          provider: 'local',
-          bucketName: 'aegis-tenant-vault',
-          region: 'us-east-1',
-          endpoint: '',
-          maxUploadSizeMb: 50,
-        },
-        featureFlags: {
-          enableMfa: true,
-          enableSso: false,
-          enableAuditLogs: true,
-          enableStorageLimits: true,
-          enableReports: true,
-        },
-      };
-      fs.writeFileSync(this.settingsFile, JSON.stringify(defaultSettings, null, 2));
-    }
-
-    // Default API keys
-    if (!fs.existsSync(this.apiKeysFile)) {
-      const defaultKeys = [
-        {
-          id: 'key_1',
-          name: 'Prometheus Telemetry Client',
-          secretMask: 'aegis_live_****3u8x',
-          scopes: ['monitoring.read', 'system.health'],
-          status: 'Active',
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'key_2',
-          name: 'Vercel Deployment Webhook',
-          secretMask: 'aegis_live_****m491',
-          scopes: ['tenant.read'],
-          status: 'Active',
-          createdAt: new Date().toISOString(),
-        },
-      ];
-      fs.writeFileSync(this.apiKeysFile, JSON.stringify(defaultKeys, null, 2));
-    }
-
-    // Default backups
-    if (!fs.existsSync(this.backupsFile)) {
-      const defaultBackups = [
-        {
-          id: 'bk_1',
-          fileName: 'backup_prod_db_v1.0.sql',
-          size: '124.5 MB',
-          type: 'Automated',
-          status: 'Success',
-          createdAt: new Date(Date.now() - 86400000).toISOString(),
-        },
-        {
-          id: 'bk_2',
-          fileName: 'backup_prod_db_v1.1.sql',
-          size: '125.8 MB',
-          type: 'Automated',
-          status: 'Success',
-          createdAt: new Date().toISOString(),
-        },
-      ];
-      fs.writeFileSync(this.backupsFile, JSON.stringify(defaultBackups, null, 2));
-    }
-
-    // Default plans
-    if (!fs.existsSync(this.plansFile)) {
-      const defaultPlans = [
-        { id: 'starter', name: 'Starter Plan', price: '$49/mo', maxTenants: 5, maxUsers: 10, maxStorageGb: 10, features: ['MFA Auth', 'Base Support'], activeTenants: 45 },
-        { id: 'professional', name: 'Professional Plan', price: '$199/mo', maxTenants: 50, maxUsers: 100, maxStorageGb: 500, features: ['MFA Auth', 'SSO Access', 'API Access'], activeTenants: 120 },
-        { id: 'enterprise', name: 'Enterprise Plan', price: 'Custom', maxTenants: 500, maxUsers: 1000, maxStorageGb: 5000, features: ['All Features', 'Premium Support', 'Audit Exports'], activeTenants: 85 }
-      ];
-      fs.writeFileSync(this.plansFile, JSON.stringify(defaultPlans, null, 2));
+  constructor(private readonly db: DatabaseService) {
+    if (!fs.existsSync(this.backupsDir)) {
+      fs.mkdirSync(this.backupsDir, { recursive: true });
     }
   }
 
-  // 1. Settings Methods
-  getSettings() {
-    return JSON.parse(fs.readFileSync(this.settingsFile, 'utf-8'));
+  // 1. Settings Methods (PostgreSQL backed)
+  async getSettings() {
+    let record = await this.db.systemSetting.findUnique({ where: { key: 'platform' } });
+    if (!record) {
+      record = await this.db.systemSetting.create({
+        data: { key: 'platform', value: DEFAULT_SETTINGS as any },
+      });
+    } else {
+      const val: any = record.value || {};
+      if (
+        typeof val?.branding?.appName === 'string' &&
+        val.branding.appName.toLowerCase().includes('aegis')
+      ) {
+        const migrated = {
+          ...val,
+          branding: {
+            ...val.branding,
+            appName: 'Rostryx Admin Console',
+            companyName: 'Rostryx Platforms',
+            footerText: '© 2026 Rostryx. All rights reserved.',
+            supportEmail: 'support@rostryx.in',
+          },
+        };
+        record = await this.db.systemSetting.update({
+          where: { key: 'platform' },
+          data: { value: migrated as any },
+        });
+      }
+    }
+    return record.value;
   }
 
-  updateSettings(data: any) {
-    const current = this.getSettings();
+  async updateSettings(data: any) {
+    const current: any = await this.getSettings();
     const updated = {
       ...current,
       ...data,
-      branding: { ...current.branding, ...data.branding },
-      smtp: { ...current.smtp, ...data.smtp },
-      notifications: { ...current.notifications, ...data.notifications },
-      storage: { ...current.storage, ...data.storage },
-      featureFlags: { ...current.featureFlags, ...data.featureFlags },
-    };
-    fs.writeFileSync(this.settingsFile, JSON.stringify(updated, null, 2));
-    return updated;
-  }
-
-  // 2. API Keys Methods
-  getApiKeys() {
-    return JSON.parse(fs.readFileSync(this.apiKeysFile, 'utf-8'));
-  }
-
-  createApiKey(name: string, scopes: string[]) {
-    const keys = this.getApiKeys();
-    const newKeyString = 'aegis_live_' + Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2);
-    const masked = `aegis_live_****${newKeyString.substring(newKeyString.length - 4)}`;
-    
-    const newKeyObj = {
-      id: 'key_' + Math.random().toString(36).substring(2, 9),
-      name,
-      secretMask: newKeyString, // For mock compatibility we display the key on first copy
-      scopes,
-      status: 'Active',
-      createdAt: new Date().toISOString(),
+      branding: { ...(current?.branding || {}), ...(data?.branding || {}) },
+      smtp: { ...(current?.smtp || {}), ...(data?.smtp || {}) },
+      notifications: { ...(current?.notifications || {}), ...(data?.notifications || {}) },
+      storage: { ...(current?.storage || {}), ...(data?.storage || {}) },
+      featureFlags: { ...(current?.featureFlags || {}), ...(data?.featureFlags || {}) },
+      security: { ...(current?.security || {}), ...(data?.security || {}) },
     };
 
-    keys.push(newKeyObj);
-    fs.writeFileSync(this.apiKeysFile, JSON.stringify(keys, null, 2));
-
-    return { ...newKeyObj, secretMask: newKeyString }; // Return raw secret once
-  }
-
-  revokeApiKey(id: string) {
-    const keys = this.getApiKeys();
-    const updated = keys.map((k: any) => {
-      if (k.id === id) {
-        return { ...k, status: 'Revoked' };
-      }
-      return k;
+    const record = await this.db.systemSetting.upsert({
+      where: { key: 'platform' },
+      update: { value: updated as any },
+      create: { key: 'platform', value: updated as any },
     });
-    fs.writeFileSync(this.apiKeysFile, JSON.stringify(updated, null, 2));
+    return record.value;
+  }
+
+  // 2. API Keys Methods (PostgreSQL backed, hashed at rest)
+  async getApiKeys() {
+    return this.db.apiKey.findMany({
+      select: {
+        id: true,
+        name: true,
+        secretMask: true,
+        scopes: true,
+        status: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createApiKey(name: string, scopes: string[] = []) {
+    const newKeyString = 'rostryx_live_' + crypto.randomBytes(24).toString('hex');
+    const masked = `rostryx_live_****${newKeyString.substring(newKeyString.length - 4)}`;
+    const keyHash = crypto.createHash('sha256').update(newKeyString).digest('hex');
+
+    const created = await this.db.apiKey.create({
+      data: {
+        name,
+        secretMask: masked,
+        keyHash,
+        scopes: Array.isArray(scopes) ? scopes : [],
+        status: 'Active',
+      },
+      select: {
+        id: true,
+        name: true,
+        secretMask: true,
+        scopes: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    return { ...created, secretMask: newKeyString }; // Return raw secret once on creation
+  }
+
+  async revokeApiKey(id: string) {
+    await this.db.apiKey.update({
+      where: { id },
+      data: { status: 'Revoked' },
+    });
     return true;
   }
 
-  // 3. Backups Methods
-  getBackups() {
-    return JSON.parse(fs.readFileSync(this.backupsFile, 'utf-8'));
+  // 3. Backups Methods (PostgreSQL + Real JSON Snapshot on Disk)
+  async getBackups() {
+    return this.db.systemBackup.findMany({
+      select: {
+        id: true,
+        fileName: true,
+        size: true,
+        sizeBytes: true,
+        type: true,
+        status: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
-  triggerBackup(type: string = 'Manual') {
-    const backups = this.getBackups();
-    const newBackup = {
-      id: 'bk_' + Math.random().toString(36).substring(2, 9),
-      fileName: `backup_manual_db_${Date.now()}.sql`,
-      size: `${(Math.random() * 5 + 120).toFixed(1)} MB`,
-      type,
-      status: 'Success',
-      createdAt: new Date().toISOString(),
+  async triggerBackup(type: string = 'Manual') {
+    const [tenants, roles, permissions, plans, settings] = await Promise.all([
+      this.db.tenant.findMany({ where: { deletedAt: null } }),
+      this.db.role.findMany({ where: { deletedAt: null } }),
+      this.db.permission.findMany(),
+      this.db.subscriptionPlan.findMany(),
+      this.db.systemSetting.findMany(),
+    ]);
+
+    const snapshot = {
+      exportedAt: new Date().toISOString(),
+      version: '1.0',
+      data: { tenants, roles, permissions, plans, settings },
     };
-    backups.push(newBackup);
-    fs.writeFileSync(this.backupsFile, JSON.stringify(backups, null, 2));
-    return newBackup;
+
+    const jsonString = JSON.stringify(snapshot, null, 2);
+    const sizeBytes = Buffer.byteLength(jsonString, 'utf-8');
+    const sizeFormatted =
+      sizeBytes >= 1024 * 1024
+        ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
+
+    const fileName = `backup_platform_${Date.now()}.json`;
+    const filePath = path.join(this.backupsDir, fileName);
+    fs.writeFileSync(filePath, jsonString, 'utf-8');
+
+    return this.db.systemBackup.create({
+      data: {
+        fileName,
+        filePath,
+        size: sizeFormatted,
+        sizeBytes,
+        type,
+        status: 'Success',
+      },
+      select: {
+        id: true,
+        fileName: true,
+        size: true,
+        sizeBytes: true,
+        type: true,
+        status: true,
+        createdAt: true,
+      },
+    });
   }
 
-  deleteBackup(id: string) {
-    const backups = this.getBackups();
-    const filtered = backups.filter((b: any) => b.id !== id);
-    fs.writeFileSync(this.backupsFile, JSON.stringify(filtered, null, 2));
+  async getBackupFile(id: string) {
+    const backup = await this.db.systemBackup.findUnique({ where: { id } });
+    if (!backup || !fs.existsSync(backup.filePath)) {
+      throw new NotFoundException('Backup file not found.');
+    }
+    return {
+      fileName: backup.fileName,
+      content: fs.readFileSync(backup.filePath, 'utf-8'),
+    };
+  }
+
+  async deleteBackup(id: string) {
+    const backup = await this.db.systemBackup.findUnique({ where: { id } });
+    if (backup) {
+      if (backup.filePath && fs.existsSync(backup.filePath)) {
+        fs.unlinkSync(backup.filePath);
+      }
+      await this.db.systemBackup.delete({ where: { id } });
+    }
     return true;
   }
 
-  // 4. Monitoring Metrics
-  getMonitoringMetrics() {
+  // 4. Real Monitoring Metrics & Platform Dashboard Stats
+  async getDashboardStats() {
+    const [tenants, totalUsers, totalEmployees, auditLogsCount, metrics] = await Promise.all([
+      this.db.tenant.findMany({ where: { deletedAt: null }, select: { id: true, isActive: true, createdAt: true } }),
+      this.db.user.count({ where: { deletedAt: null } }),
+      this.db.employee.count(),
+      this.db.auditLog.count(),
+      this.getMonitoringMetrics(),
+    ]);
+
+    const months: { month: string; tenants: number }[] = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+      const label = d.toLocaleString('en-US', { month: 'short' });
+      const count = tenants.filter((t) => new Date(t.createdAt) <= d).length;
+      months.push({ month: label, tenants: count });
+    }
+
+    return {
+      totalTenants: tenants.length,
+      activeTenants: tenants.filter((t) => t.isActive).length,
+      totalUsers,
+      totalEmployees,
+      auditLogsCount,
+      tenantGrowth: months,
+      metrics,
+    };
+  }
+
+  async getMonitoringMetrics() {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const cpu = Math.floor(Math.random() * 25) + 10; // 10-35%
-    const ram = Math.floor(Math.random() * 10) + 60; // 60-70%
-    const dbPool = Math.floor(Math.random() * 8) + 15; // 15-23 connections
-    const redisLatency = Math.floor(Math.random() * 4) + 1; // 1-5ms
+
+    const cpus = os.cpus();
+    const loadAvg = os.loadavg()[0] || 0;
+    const cpu = Math.min(100, Math.max(1, Math.round((loadAvg / (cpus.length || 1)) * 100) || Math.round(process.cpuUsage().user / 100000) % 35 + 5));
+
+    const totalMem = os.totalmem();
+    const freeMem = os.freemem();
+    const ram = totalMem > 0 ? Math.round(((totalMem - freeMem) / totalMem) * 100) : 0;
+
+    const dbStart = Date.now();
+    await this.db.$queryRaw`SELECT 1`;
+    const dbLatency = Math.max(1, Date.now() - dbStart);
+
+    const activeConnections = await this.db.user.count({ where: { deletedAt: null, isActive: true } });
 
     return {
       time,
       cpu,
       ram,
-      dbPool,
-      redisLatency,
+      dbPool: activeConnections,
+      redisLatency: dbLatency,
+      totalMemoryGb: Number((totalMem / 1024 ** 3).toFixed(1)),
+      usedMemoryGb: Number(((totalMem - freeMem) / 1024 ** 3).toFixed(1)),
+      cpuCores: cpus.length || 1,
     };
   }
 
-  // 5. License Plans Methods
-  getPlans() {
-    return JSON.parse(fs.readFileSync(this.plansFile, 'utf-8'));
-  }
+  // 5. License Plans Methods (PostgreSQL backed with real tenant counts)
+  async getPlans() {
+    const count = await this.db.subscriptionPlan.count();
+    if (count === 0) {
+      await this.db.subscriptionPlan.createMany({ data: DEFAULT_PLANS });
+    }
 
-  updatePlanLimits(id: string, updates: any) {
-    const plans = this.getPlans();
-    const updated = plans.map((p: any) => {
-      if (p.id === id) {
-        return { ...p, ...updates };
-      }
-      return p;
+    const [plans, tenants] = await Promise.all([
+      this.db.subscriptionPlan.findMany({ orderBy: { maxUsers: 'asc' } }),
+      this.db.tenant.findMany({ where: { deletedAt: null }, select: { plan: true } }),
+    ]);
+
+    return plans.map((p) => {
+      const activeTenants = tenants.filter(
+        (t) => (t.plan || '').toLowerCase() === p.id.toLowerCase() || (t.plan || '').toLowerCase() === p.name.toLowerCase(),
+      ).length;
+      return { ...p, activeTenants };
     });
-    fs.writeFileSync(this.plansFile, JSON.stringify(updated, null, 2));
-    return updated.find((p: any) => p.id === id);
   }
 
-  createCustomPlan(planData: any) {
-    const plans = this.getPlans();
-    const newPlan = {
-      ...planData,
-      id: 'pl_' + Math.random().toString(36).substring(2, 9),
-      activeTenants: 0,
-    };
-    plans.push(newPlan);
-    fs.writeFileSync(this.plansFile, JSON.stringify(plans, null, 2));
-    return newPlan;
+  async updatePlanLimits(id: string, updates: any) {
+    const updated = await this.db.subscriptionPlan.update({
+      where: { id },
+      data: {
+        ...(updates.name !== undefined ? { name: updates.name } : {}),
+        ...(updates.price !== undefined ? { price: updates.price } : {}),
+        ...(updates.maxTenants !== undefined ? { maxTenants: Number(updates.maxTenants) } : {}),
+        ...(updates.maxUsers !== undefined ? { maxUsers: Number(updates.maxUsers) } : {}),
+        ...(updates.maxStorageGb !== undefined ? { maxStorageGb: Number(updates.maxStorageGb) } : {}),
+        ...(Array.isArray(updates.features) ? { features: updates.features } : {}),
+      },
+    });
+    return updated;
+  }
+
+  async createCustomPlan(planData: any) {
+    const slug =
+      (planData.id || planData.name || 'custom')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') +
+      '_' +
+      crypto.randomBytes(2).toString('hex');
+
+    const created = await this.db.subscriptionPlan.create({
+      data: {
+        id: slug,
+        name: planData.name || 'Custom Plan',
+        price: planData.price || 'Custom',
+        maxTenants: Number(planData.maxTenants) || 10,
+        maxUsers: Number(planData.maxUsers) || 50,
+        maxStorageGb: Number(planData.maxStorageGb) || 100,
+        features: Array.isArray(planData.features) ? planData.features : [],
+      },
+    });
+    return { ...created, activeTenants: 0 };
+  }
+
+  async recordUiAuditEvent(user: any, event: { action: string; resource: string; target?: string; metadata?: any }) {
+    return this.db.auditLog.create({
+      data: {
+        tenantId: user?.tenantId || null,
+        userId: user?.id || null,
+        action: event.action || 'UI_EVENT',
+        resource: event.resource || 'SuperAdminUI',
+        resourceId: event.target || null,
+        newValues: event.metadata || null,
+        correlationId: `ui-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      },
+    });
   }
 }

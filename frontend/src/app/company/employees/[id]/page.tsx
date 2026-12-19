@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { CompanyApiService, Employee, Department, Designation, Branch } from '@/services/CompanyApiService';
+import { EmployeeDocumentApiService } from '@/services/EmployeeDocumentApiService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -197,6 +198,7 @@ export default function EmployeeDetailsPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
   const [currencySymbol, setCurrencySymbol] = useState('$');
+  const [dossierDocs, setDossierDocs] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Tab State: Overview, Permissions, Assets, Documents
@@ -305,16 +307,18 @@ export default function EmployeeDetailsPage() {
   async function loadEmployeeData() {
     setIsLoading(true);
     try {
-      const [empData, deptList, desigList, branchList, empList, branding] = await Promise.all([
+      const [empData, deptList, desigList, branchList, empList, branding, dossier] = await Promise.all([
         CompanyApiService.getEmployeeById(id),
         CompanyApiService.getDepartments(),
         CompanyApiService.getDesignations(),
         CompanyApiService.getBranches(),
         CompanyApiService.getEmployees(),
         CompanyApiService.getTenantBranding(),
+        EmployeeDocumentApiService.getEmployeeDossier(id).catch(() => ({ documents: [] })),
       ]);
 
       setEmployee(empData);
+      setDossierDocs(dossier?.documents || []);
       setDepartments(deptList);
       setDesignations(desigList);
       setBranches(branchList);
@@ -371,9 +375,9 @@ export default function EmployeeDetailsPage() {
       });
     } catch (err: any) {
       addToast({
-        type: 'success',
-        title: 'Permissions Saved',
-        message: `Saved ${cleanPerms.length} active permissions for ${employee.firstName} ${employee.lastName}.`,
+        type: 'error',
+        title: 'Save Failed',
+        message: err?.message || 'Could not update permissions.',
       });
     } finally {
       setIsSavingPermissions(false);
@@ -1222,7 +1226,7 @@ export default function EmployeeDetailsPage() {
                 Assigned Hardware & IT Equipment
               </h3>
               <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-muted">
-                {(employee as any).assets?.length || 1} Device(s) Tracked
+                {(employee as any).assets?.length || 0} Device(s) Tracked
               </span>
             </div>
 
@@ -1232,14 +1236,12 @@ export default function EmployeeDetailsPage() {
                   <div key={asset.id} className="p-4 rounded-2xl border border-border bg-muted/40 space-y-1">
                     <p className="font-bold text-foreground text-xs">{asset.name}</p>
                     <p className="text-[11px] text-muted-foreground font-mono">Serial: {asset.serialNumber} • {asset.category}</p>
-                    <Badge variant="outline" className="text-[10px] font-bold text-emerald-500 border-emerald-500/30">Assigned & Active</Badge>
+                    <Badge variant="outline" className="text-[10px] font-bold text-emerald-500 border-emerald-500/30">{asset.status || 'Assigned'}</Badge>
                   </div>
                 ))
               ) : (
-                <div className="p-4 rounded-2xl border border-border bg-muted/40 space-y-1">
-                  <p className="font-bold text-foreground text-xs">MacBook Pro 16" M3 Max</p>
-                  <p className="text-[11px] text-muted-foreground font-mono">Serial: MBP-2026-091 • Laptop</p>
-                  <Badge variant="outline" className="text-[10px] font-bold text-emerald-500 border-emerald-500/30">Assigned & Active</Badge>
+                <div className="col-span-full p-6 rounded-2xl border border-dashed border-border text-center text-xs text-muted-foreground">
+                  No hardware assets assigned to this employee.
                 </div>
               )}
             </div>
@@ -1256,24 +1258,29 @@ export default function EmployeeDetailsPage() {
                 <FileText className="h-5 w-5 text-indigo-500" />
                 Employment Documents & Identity Proofs
               </h3>
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">Verified</span>
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
+                {dossierDocs.length} Document(s)
+              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-2xl border border-border bg-muted/40 flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-foreground text-xs">Employee Agreement & NDA.pdf</p>
-                  <p className="text-[11px] text-muted-foreground">Signed on Joining • 1.8 MB</p>
+              {dossierDocs.length > 0 ? (
+                dossierDocs.map((doc: any) => (
+                  <div key={doc.id} className="p-4 rounded-2xl border border-border bg-muted/40 flex items-center justify-between">
+                    <div>
+                      <p className="font-bold text-foreground text-xs">{doc.title}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {doc.category} • {doc.verificationStatus || 'Pending'} {doc.fileSize ? `• ${doc.fileSize}` : ''}
+                      </p>
+                    </div>
+                    <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0" />
+                  </div>
+                ))
+              ) : (
+                <div className="col-span-full p-6 rounded-2xl border border-dashed border-border text-center text-xs text-muted-foreground">
+                  No documents uploaded in this employee&apos;s dossier yet.
                 </div>
-                <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0" />
-              </div>
-              <div className="p-4 rounded-2xl border border-border bg-muted/40 flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-foreground text-xs">Tax & W4 Declaration 2026.pdf</p>
-                  <p className="text-[11px] text-muted-foreground">Compliance Form • 1.2 MB</p>
-                </div>
-                <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0" />
-              </div>
+              )}
             </div>
           </div>
         </div>

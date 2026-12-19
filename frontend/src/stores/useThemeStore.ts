@@ -15,7 +15,7 @@ export const useThemeStore = create<ThemeState>()(
       setTheme: (theme) => set({ theme }),
     }),
     {
-      name: 'aegis-admin-theme',
+      name: 'rostryx-admin-theme',
     }
   )
 );

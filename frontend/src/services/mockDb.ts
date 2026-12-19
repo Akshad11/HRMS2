@@ -115,23 +115,23 @@ const seedApiKeys: ApiKey[] = [
 export const initializeMockDb = () => {
   if (typeof window === 'undefined') return;
 
-  if (!localStorage.getItem('aegis_tenants')) {
-    localStorage.setItem('aegis_tenants', JSON.stringify(seedTenants));
+  if (!localStorage.getItem('rostryx_tenants')) {
+    localStorage.setItem('rostryx_tenants', JSON.stringify(seedTenants));
   }
-  if (!localStorage.getItem('aegis_roles')) {
-    localStorage.setItem('aegis_roles', JSON.stringify(seedRoles));
+  if (!localStorage.getItem('rostryx_roles')) {
+    localStorage.setItem('rostryx_roles', JSON.stringify(seedRoles));
   }
-  if (!localStorage.getItem('aegis_audit')) {
-    localStorage.setItem('aegis_audit', JSON.stringify(seedAuditLogs()));
+  if (!localStorage.getItem('rostryx_audit')) {
+    localStorage.setItem('rostryx_audit', JSON.stringify(seedAuditLogs()));
   }
-  if (!localStorage.getItem('aegis_plans')) {
-    localStorage.setItem('aegis_plans', JSON.stringify(seedPlans));
+  if (!localStorage.getItem('rostryx_plans')) {
+    localStorage.setItem('rostryx_plans', JSON.stringify(seedPlans));
   }
-  if (!localStorage.getItem('aegis_backups')) {
-    localStorage.setItem('aegis_backups', JSON.stringify(seedBackups));
+  if (!localStorage.getItem('rostryx_backups')) {
+    localStorage.setItem('rostryx_backups', JSON.stringify(seedBackups));
   }
-  if (!localStorage.getItem('aegis_apikeys')) {
-    localStorage.setItem('aegis_apikeys', JSON.stringify(seedApiKeys));
+  if (!localStorage.getItem('rostryx_apikeys')) {
+    localStorage.setItem('rostryx_apikeys', JSON.stringify(seedApiKeys));
   }
 };
 

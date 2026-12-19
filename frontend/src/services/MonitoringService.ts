@@ -16,6 +16,11 @@ export interface ServiceHealthStatus {
 }
 
 export class MonitoringService {
+  static async getDashboardStats(): Promise<any> {
+    const response = await apiClient.get('/system/dashboard');
+    return response.data;
+  }
+
   static async getLiveMetricPoint(): Promise<SystemMetricNode> {
     const response = await apiClient.get('/system/monitoring/live');
     return response.data;

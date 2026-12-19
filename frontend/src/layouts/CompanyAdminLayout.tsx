@@ -85,7 +85,7 @@ const companyNavGroups: NavGroup[] = [
   {
     group: 'Talent & HR Ops',
     items: [
-      { name: 'Recruitment', href: '/company/recruitment', icon: Briefcase, badge: '4 Open' },
+      { name: 'Recruitment', href: '/company/recruitment', icon: Briefcase },
       { name: 'Onboarding', href: '/company/onboarding', icon: UserCheck },
       { name: 'Performance & OKRs', href: '/company/performance', icon: Target },
       { name: 'Training & Skill', href: '/company/training', icon: Award },
@@ -129,27 +129,44 @@ export function CompanyAdminLayout({ children }: { children: React.ReactNode }) 
   const setMobileOpen = useSidebarStore((state) => state.setMobileOpen);
   const toggleMobileOpen = useSidebarStore((state) => state.toggleMobileOpen);
   const user = useUserStore((state) => state.user);
+  const impersonationBackup = useUserStore((state) => state.impersonationBackup);
+  const exitImpersonation = useUserStore((state) => state.exitImpersonation);
   const logout = useUserStore((state) => state.logout);
 
   const [branding, setBranding] = useState<TenantBranding>({ companyName: 'Acme Corporation' });
+  const [openJobsCount, setOpenJobsCount] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
   const [isUserOpen, setIsUserOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Guard Company Admin portal against Employee users
   useEffect(() => {
-    if (user) {
-      const role = (user.role || '').toLowerCase();
-      if (role !== 'admin' && role !== 'super_admin' && role !== 'tenant_admin' && role !== 'company_admin') {
-        router.replace('/portal');
+    setMounted(true);
+  }, []);
+
+  // Guard Company Admin portal against unauthenticated & Employee users
+  useEffect(() => {
+    if (!mounted) return;
+    if (!user) {
+      const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('rostryx-access-token');
+      if (!hasToken) {
+        router.replace('/login');
       }
+      return;
     }
-  }, [user, router]);
+    const role = (user.role || '').toLowerCase();
+    if (role !== 'admin' && role !== 'super_admin' && role !== 'tenant_admin' && role !== 'company_admin') {
+      router.replace('/portal');
+    }
+  }, [mounted, user, router]);
 
   useEffect(() => {
     CompanyApiService.getTenantBranding().then(setBranding);
+    CompanyApiService.getDashboardStats()
+      .then((stats) => setOpenJobsCount(stats?.openJobs ?? 0))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -238,9 +255,9 @@ export function CompanyAdminLayout({ children }: { children: React.ReactNode }) 
                       <Icon className="h-4 w-4 shrink-0" />
                       {!isCollapsed && <span className="truncate">{item.name}</span>}
                     </div>
-                    {!isCollapsed && item.badge && (
+                    {!isCollapsed && (item.href === '/company/recruitment' && openJobsCount ? `${openJobsCount} Open` : item.badge) && (
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                        {item.badge}
+                        {item.href === '/company/recruitment' && openJobsCount ? `${openJobsCount} Open` : item.badge}
                       </span>
                     )}
                   </Link>
@@ -311,6 +328,24 @@ export function CompanyAdminLayout({ children }: { children: React.ReactNode }) 
           isCollapsed ? 'md:pl-[72px]' : 'md:pl-[260px]'
         }`}
       >
+        {/* Impersonation Banner */}
+        {impersonationBackup && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 flex items-center justify-between text-xs font-bold text-amber-300">
+            <span>
+              Impersonating Tenant Admin ({impersonationBackup.tenantName}) as Main Seed Super Admin
+            </span>
+            <button
+              onClick={() => {
+                exitImpersonation();
+                router.push('/tenants');
+              }}
+              className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold hover:bg-amber-400 cursor-pointer"
+            >
+              Exit Impersonation
+            </button>
+          </div>
+        )}
+
         {/* Sticky Top Header */}
         <header className="sticky top-0 right-0 left-0 h-16 bg-card border-b border-border flex items-center justify-between px-4 sm:px-6 z-30 select-none shadow-xs shrink-0">
           <div className="flex items-center gap-3">

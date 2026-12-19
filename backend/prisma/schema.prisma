@@ -47,6 +47,11 @@ model Tenant {
   documentGroups DocumentGroup[]
   employeeDocuments         EmployeeDocument[]
   employeeDocumentAuditLogs EmployeeDocumentAuditLog[]
+  payrollRuns               PayrollRun[]
+  payslips                  Payslip[]
+  onboardingTasks           OnboardingTask[]
+  trainingCourses           TrainingCourse[]
+  approvalWorkflows         ApprovalWorkflow[]
 
   @@index([slug])
   @@map("tenants")
@@ -60,6 +65,8 @@ model User {
   isActive           Boolean   @default(true) @map("is_active")
   mfaSecret          String?   @map("mfa_secret")
   isMfaEnabled       Boolean   @default(false) @map("is_mfa_enabled")
+  isRootSeed         Boolean   @default(false) @map("is_root_seed")
+  customPermissions  Json?     @map("custom_permissions")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
   deletedAt          DateTime? @map("deleted_at")
@@ -84,8 +91,9 @@ model Role {
   id              String           @id @default(uuid()) @db.Uuid
   tenantId        String?          @map("tenant_id") @db.Uuid
   name            String
-  code            String           @unique
+  code            String
   description     String?
+  isTemplate      Boolean          @default(false) @map("is_template")
   isActive        Boolean          @default(true) @map("is_active")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
@@ -97,6 +105,7 @@ model Role {
   userRoles       UserRole[]
   rolePermissions RolePermission[]
 
+  @@unique([tenantId, code])
   @@map("roles")
 }
 
@@ -247,6 +256,8 @@ model Employee {
   performanceReviews PerformanceReview[]
   timesheets         Timesheet[]
   documentGroupMemberships DocumentGroupMember[]
+  payslips           Payslip[]
+  onboardingTasks    OnboardingTask[]
 
   @@index([tenantId])
   @@map("employees")
@@ -666,6 +677,158 @@ model EmployeeDocumentAuditLog {
   @@index([documentId])
   @@index([userId])
   @@map("employee_document_audit_logs")
+}
+
+// ─── Platform / Super Admin Models ──────────────────────────────────────────
+
+model SystemSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+model ApiKey {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  secretMask String   @map("secret_mask")
+  keyHash    String   @map("key_hash")
+  scopes     String[] @default([])
+  status     String   @default("Active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("api_keys")
+}
+
+model SubscriptionPlan {
+  id           String   @id
+  name         String
+  price        String
+  maxTenants   Int      @default(10) @map("max_tenants")
+  maxUsers     Int      @default(50) @map("max_users")
+  maxStorageGb Int      @default(50) @map("max_storage_gb")
+  features     String[] @default([])
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("subscription_plans")
+}
+
+model SystemBackup {
+  id        String   @id @default(uuid()) @db.Uuid
+  fileName  String   @map("file_name")
+  filePath  String   @map("file_path")
+  size      String
+  sizeBytes Int      @default(0) @map("size_bytes")
+  type      String   @default("Manual")
+  status    String   @default("Success")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("system_backups")
+}
+
+// ─── Company Admin Extended Models ──────────────────────────────────────────
+
+model PayrollRun {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  month           String
+  totalGross      Float    @default(0) @map("total_gross")
+  totalDeductions Float    @default(0) @map("total_deductions")
+  totalNet        Float    @default(0) @map("total_net")
+  employeeCount   Int      @default(0) @map("employee_count")
+  status          String   @default("Completed")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payslips Payslip[]
+
+  @@index([tenantId])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  payrollRunId     String   @map("payroll_run_id") @db.Uuid
+  employeeId       String   @map("employee_id") @db.Uuid
+  month            String
+  basicSalary      Float    @default(0) @map("basic_salary")
+  hra              Float    @default(0)
+  specialAllowance Float    @default(0) @map("special_allowance")
+  grossSalary      Float    @default(0) @map("gross_salary")
+  pfDeduction      Float    @default(0) @map("pf_deduction")
+  taxDeduction     Float    @default(0) @map("tax_deduction")
+  netPay           Float    @default(0) @map("net_pay")
+  status           String   @default("Paid")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([payrollRunId])
+  @@index([employeeId])
+  @@map("payslips")
+}
+
+model OnboardingTask {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  employeeId   String?  @map("employee_id") @db.Uuid
+  title        String
+  category     String   @default("General")
+  assigneeRole String   @default("HR") @map("assignee_role")
+  dueDays      Int      @default(7) @map("due_days")
+  status       String   @default("Pending") // Pending, InProgress, Completed
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@map("onboarding_tasks")
+}
+
+model TrainingCourse {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  title          String
+  category       String   @default("Compliance")
+  durationHours  Float    @default(1) @map("duration_hours")
+  instructor     String?
+  enrolledCount  Int      @default(0) @map("enrolled_count")
+  completionRate Int      @default(0) @map("completion_rate")
+  status         String   @default("Active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("training_courses")
+}
+
+model ApprovalWorkflow {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  module    String   @default("Leave")
+  steps     Json     @default("[]")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("approval_workflows")
 }
 
 

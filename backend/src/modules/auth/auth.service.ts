@@ -75,17 +75,7 @@ export class AuthService {
       }
 
       if (user.passwordHash) {
-        let isMatch = await this.encryptionService.verifyPassword(pass, user.passwordHash);
-
-        // Fallback: If user enters User@123 or Admin@123 and hash mismatch, update hash to support default demo credentials
-        if (!isMatch && (pass === 'User@123' || pass === 'Admin@123')) {
-          const newHash = await this.encryptionService.hashPassword(pass);
-          await this.db.user.update({
-            where: { id: user.id },
-            data: { passwordHash: newHash },
-          });
-          isMatch = true;
-        }
+        const isMatch = await this.encryptionService.verifyPassword(pass, user.passwordHash);
 
         if (isMatch) {
           const userRoles = await this.db.userRole.findMany({
@@ -94,7 +84,7 @@ export class AuthService {
           });
           const roles = userRoles.map((ur) => ur.role.code);
 
-          const { passwordHash, ...result } = user;
+          const { passwordHash, mfaSecret, ...result } = user;
           return { ...result, roles };
         }
       }
@@ -103,6 +93,22 @@ export class AuthService {
   }
 
   async login(user: any) {
+    if (Array.isArray(user.roles) && user.roles.includes('super_admin')) {
+      this.db.auditLog
+        .create({
+          data: {
+            tenantId: null,
+            userId: user.id,
+            action: 'SUPER_ADMIN_LOGIN',
+            resource: 'Auth',
+            resourceId: user.id,
+            newValues: { email: user.email, isRootSeed: Boolean(user.isRootSeed) },
+            correlationId: `login-${Date.now()}`,
+          },
+        })
+        .catch(() => {});
+    }
+
     if (user.isMfaEnabled) {
       const mfaToken = this.jwtService.sign(
         { sub: user.id, email: user.email, tempMfa: true },
@@ -151,9 +157,34 @@ export class AuthService {
     return this.generateTokens(user);
   }
 
-  async logout(userId: string, refreshToken: string) {
-    const sessionId = this.encryptionService.sha256(refreshToken);
-    await this.cacheService.del(CacheKeys.userSession(userId, sessionId));
+  async logout(userId: string, refreshToken?: string) {
+    if (refreshToken) {
+      const sessionId = this.encryptionService.sha256(refreshToken);
+      await this.cacheService.del(CacheKeys.userSession(userId, sessionId));
+    }
+  }
+
+  async verifyMfaTokenAndLogin(bearerToken: string, code: string) {
+    if (!bearerToken) {
+      throw new UnauthorizedException('MFA token is required.');
+    }
+    let payload: any;
+    try {
+      payload = this.jwtService.verify(bearerToken, {
+        secret: this.config.get<string>('jwt.secret'),
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired MFA token.');
+    }
+    const user = await this.userRepo.findById(payload.sub);
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('User account is inactive or not found.');
+    }
+    const isValid = await this.verifyMfaCode(user.id, code);
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid MFA token code.');
+    }
+    return this.generateTokens(user);
   }
 
   async generateMfaSecret(userId: string, email: string) {
@@ -220,13 +251,22 @@ export class AuthService {
       // Ignore if employee record or department doesn't exist
     }
 
+    const hasCustomPerms = Array.isArray((user as any).customPermissions);
+    const isRestrictedSuperAdmin = roles.includes('super_admin') && !(user as any).isRootSeed && hasCustomPerms;
+    const effectivePerms = isRestrictedSuperAdmin
+      ? ((user as any).customPermissions as string[])
+      : hasCustomPerms
+        ? [...permissions, ...((user as any).customPermissions as string[])]
+        : permissions;
+
     return {
       id: user.id,
       email: user.email,
       name: user.email.split('@')[0],
       role: roles[0] || 'Member',
       roles,
-      permissions: Array.from(new Set(permissions)),
+      isRootSeed: Boolean((user as any).isRootSeed),
+      permissions: Array.from(new Set(effectivePerms)),
       tenantId: user.tenantId,
     };
   }

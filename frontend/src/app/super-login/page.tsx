@@ -110,6 +110,7 @@ export default function SuperAdminLoginPage() {
           email: profile.email,
           name: profile.name || profile.email,
           role: profile.role,
+          isRootSeed: Boolean((profile as any).isRootSeed),
           permissions: profile.permissions || [],
           tenantId: profile.tenantId || '',
         },

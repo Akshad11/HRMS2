@@ -22,6 +22,7 @@ import { TenantResolverMiddleware } from './shared/middleware/tenant-resolver.mi
 
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
+import { SuperAdminAuditInterceptor } from './shared/interceptors/super-admin-audit.interceptor';
 
 @Module({
   imports: [
@@ -48,6 +49,10 @@ import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
     {
       provide: APP_INTERCEPTOR,
       useClass: LoggingInterceptor,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: SuperAdminAuditInterceptor,
     },
   ],
 })

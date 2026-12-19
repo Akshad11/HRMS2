@@ -73,8 +73,8 @@ async function bootstrap() {
   app.useGlobalFilters(new GlobalExceptionFilter(logger));
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Multi-Tenant SaaS API Gateway')
-    .setDescription('Backend foundational architecture for Multi-Tenant SaaS applications')
+    .setTitle('Rostryx HRMS API Gateway')
+    .setDescription('Rostryx multi-tenant workforce, payroll, and compliance API')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

@@ -16,7 +16,7 @@ export default function RootLandingPage() {
 
   useEffect(() => {
     if (mounted) {
-      const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('aegis-refresh-token') : null;
+      const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('rostryx-refresh-token') : null;
       const hasAuth = isAuthenticated && user && (getAccessToken() || refreshToken);
 
       if (!hasAuth) {

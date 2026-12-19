@@ -37,14 +37,33 @@ export class AuditService {
     }));
   }
 
+  static async getSuperAdminLogs(userId?: string): Promise<any[]> {
+    const response = await apiClient.get('/audit-logs/super-admins', {
+      params: userId && userId !== 'all' ? { userId } : undefined,
+    });
+    return response.data || [];
+  }
+
   static logEvent(event: {
     action: string;
-    user: string;
+    user?: string;
     target: string;
+    resource?: string;
     oldValues?: string;
     newValues?: string;
   }): void {
-    console.log('Audit Logged:', event);
+    apiClient
+      .post('/system/audit-events', {
+        action: event.action,
+        resource: event.resource || 'SuperAdminUI',
+        target: event.target,
+        metadata: {
+          user: event.user,
+          oldValues: event.oldValues,
+          newValues: event.newValues,
+        },
+      })
+      .catch(() => {});
   }
 
   static async clearLogs(): Promise<boolean> {

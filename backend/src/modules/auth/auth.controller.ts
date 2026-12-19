@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, UseGuards, Req, HttpCode, HttpStatus, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
+import { LoginDto, LogoutDto, VerifyMfaDto } from './dto/auth.dto';
 import { Public } from '../../shared/decorators/public.decorator';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RefreshTokenGuard } from '../../shared/guards/refresh-token.guard';
@@ -12,7 +13,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() body: any) {
+  async login(@Body() body: LoginDto) {
     const user = await this.authService.validateUser(body.email, body.password);
     if (!user) {
       throw new UnauthorizedException('Invalid credentials.');
@@ -30,9 +31,9 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(@Req() req: any, @CurrentUser() user: any) {
-    const token = req.headers.authorization?.replace('Bearer ', '').trim();
-    await this.authService.logout(user.id, token);
+  async logout(@Req() req: any, @CurrentUser() user: any, @Body() body?: LogoutDto) {
+    const refreshToken = body?.refreshToken;
+    await this.authService.logout(user.id, refreshToken);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -47,15 +48,11 @@ export class AuthController {
     return this.authService.generateMfaSecret(user.id, user.email);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @Public()
   @Post('mfa/verify')
   @HttpCode(HttpStatus.OK)
-  async verifyMfa(@CurrentUser() user: any, @Body() body: any) {
-    const isValid = await this.authService.verifyMfaCode(user.id, body.code);
-    if (!isValid) {
-      throw new UnauthorizedException('Invalid MFA token code.');
-    }
-    // Return new active tokens now that MFA verification is complete
-    return this.authService.generateTokens(user);
+  async verifyMfa(@Req() req: any, @Body() body: VerifyMfaDto) {
+    const token = req.headers.authorization?.replace('Bearer ', '').trim();
+    return this.authService.verifyMfaTokenAndLogin(token, body?.code);
   }
 }

@@ -32,14 +32,15 @@ export class RoleService {
     return role;
   }
 
-  async create(data: { name: string; code: string; description?: string; tenantId: string; permissions?: string[] }) {
+  async create(data: { name: string; code: string; description?: string; tenantId?: string | null; isTemplate?: boolean; permissions?: string[] }) {
     // 1. Create role
     const role = await this.db.role.create({
       data: {
         name: data.name,
         code: data.code,
         description: data.description,
-        tenantId: data.tenantId,
+        tenantId: data.isTemplate ? null : (data.tenantId || null),
+        isTemplate: data.isTemplate ?? !data.tenantId,
       },
     });
 
@@ -62,15 +63,16 @@ export class RoleService {
     return this.findOne(role.id);
   }
 
-  async update(id: string, data: { name?: string; description?: string; permissions?: string[] }) {
+  async update(id: string, data: { name?: string; description?: string; isTemplate?: boolean; permissions?: string[] }) {
     await this.findOne(id);
 
     // 1. Update basic fields
     await this.db.role.update({
       where: { id },
       data: {
-        name: data.name,
-        description: data.description,
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.isTemplate !== undefined ? { isTemplate: data.isTemplate } : {}),
       },
     });
 

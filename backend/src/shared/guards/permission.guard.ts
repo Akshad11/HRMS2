@@ -72,10 +72,21 @@ export class PermissionGuard implements CanActivate {
       // Fallback if employee record or department is unlinked
     }
 
+    // Include custom per-user permissions if configured
+    const hasCustomPerms = Array.isArray(user.customPermissions);
+    if (hasCustomPerms) {
+      userPermissions.push(...(user.customPermissions as string[]));
+    }
+
     // 3. Match
-    const cleanUserPerms = userPermissions.map((p) => p.replace(/^tenant\./, ''));
+    // Non-root Super Admins with explicit customPermissions are scoped to those permissions
+    const isRestrictedSuperAdmin = userRoles.includes('super_admin') && !user.isRootSeed && hasCustomPerms;
+    const effectivePerms = isRestrictedSuperAdmin ? (user.customPermissions as string[]) : userPermissions;
+    const cleanUserPerms = effectivePerms.map((p) => p.replace(/^tenant\./, ''));
+
     if (
-      userRoles.includes('super_admin') ||
+      user.isRootSeed ||
+      (userRoles.includes('super_admin') && !isRestrictedSuperAdmin) ||
       userRoles.includes('admin') ||
       cleanUserPerms.includes('*') ||
       cleanUserPerms.includes('admin.full_access')
@@ -85,7 +96,7 @@ export class PermissionGuard implements CanActivate {
 
     return requiredPermissions.some((perm) => {
       const cleanTarget = perm.replace(/^tenant\./, '');
-      return cleanUserPerms.includes(cleanTarget) || userPermissions.includes(perm);
+      return cleanUserPerms.includes(cleanTarget) || effectivePerms.includes(perm);
     });
   }
 }

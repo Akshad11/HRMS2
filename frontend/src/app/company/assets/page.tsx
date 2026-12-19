@@ -18,7 +18,7 @@ export default function AdminAssetsPage() {
 
   const [formData, setFormData] = useState({
     name: '',
-    category: 'Hardware',
+    category: 'Laptop',
     serialNumber: '',
     status: 'Available',
     assignedToId: '',
@@ -32,8 +32,9 @@ export default function AdminAssetsPage() {
       ]);
       setAssets(asts);
       setEmployees(emps);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      addToast({ type: 'error', title: 'Load Error', message: e?.message || 'Could not load assets.' });
     }
   };
 

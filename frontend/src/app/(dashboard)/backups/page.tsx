@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
 import { useBackups, useTriggerBackupMutation, useDeleteBackupMutation } from '@/hooks/queries';
-import { SystemBackup } from '@/services/BackupService';
+import { BackupService, SystemBackup } from '@/services/BackupService';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -121,8 +121,15 @@ export default function BackupsPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Download SQL Dump"
-                            onClick={() => addToast({ type: 'success', title: 'File Download Initialized', message: `${bk.fileName} download started.` })}
+                            title="Download Snapshot"
+                            onClick={async () => {
+                              try {
+                                await BackupService.downloadBackup(bk.id, bk.fileName);
+                                addToast({ type: 'success', title: 'Download Started', message: `${bk.fileName} downloaded.` });
+                              } catch (err: any) {
+                                addToast({ type: 'error', title: 'Download Failed', message: err?.message || 'Unable to download backup.' });
+                              }
+                            }}
                           >
                             <Download className="h-4 w-4" />
                           </Button>

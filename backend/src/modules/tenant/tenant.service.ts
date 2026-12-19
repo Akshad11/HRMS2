@@ -1,10 +1,20 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import { CacheService } from '../../infrastructure/cache/cache.service';
+import { CacheKeys } from '../../infrastructure/cache/keys/cache-keys';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 
 @Injectable()
 export class TenantService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly jwtService: JwtService,
+    private readonly config: ConfigService,
+    private readonly cacheService: CacheService,
+  ) {}
 
   async findAll() {
     return this.db.tenant.findMany({
@@ -70,7 +80,7 @@ export class TenantService {
       throw new ConflictException(`Workspace with domain '${data.domain}' already exists.`);
     }
 
-    return this.db.tenant.create({
+    const createdTenant = await this.db.tenant.create({
       data: {
         name: data.name,
         slug: data.slug,
@@ -81,6 +91,34 @@ export class TenantService {
         isActive: data.isActive ?? true,
       },
     });
+
+    // Clone global default role templates (HR Manager, Legal Manager, Team Leader, Employee, Admin) into the new tenant
+    const templateRoles = await this.db.role.findMany({
+      where: { tenantId: null, isTemplate: true, deletedAt: null },
+      include: { rolePermissions: true },
+    });
+
+    for (const tmpl of templateRoles) {
+      const clonedRole = await this.db.role.create({
+        data: {
+          tenantId: createdTenant.id,
+          name: tmpl.name,
+          code: tmpl.code,
+          description: tmpl.description,
+          isTemplate: false,
+        },
+      });
+      if (tmpl.rolePermissions.length > 0) {
+        await this.db.rolePermission.createMany({
+          data: tmpl.rolePermissions.map((rp) => ({
+            roleId: clonedRole.id,
+            permissionId: rp.permissionId,
+          })),
+        });
+      }
+    }
+
+    return createdTenant;
   }
 
   async update(id: string, data: {
@@ -255,6 +293,71 @@ export class TenantService {
       email: targetUser.email,
       userId: targetUser.id,
       temporaryPassword: rawPassword,
+    };
+  }
+
+  async impersonateTenant(tenantId: string, rootUser: any) {
+    if (!rootUser?.isRootSeed) {
+      throw new ForbiddenException('Only the primary root seed Super Admin can impersonate tenant admins.');
+    }
+
+    const tenant = await this.findOne(tenantId);
+
+    let adminUser: any = await this.db.user.findFirst({
+      where: {
+        tenantId,
+        deletedAt: null,
+        isActive: true,
+        userRoles: { some: { role: { code: 'admin' } } },
+      },
+    });
+
+    if (!adminUser) {
+      adminUser = await this.createAdminUser(tenantId, {
+        email: `admin@${tenant.slug}.rostryx.local`,
+        password: crypto.randomBytes(16).toString('hex'),
+      });
+    }
+
+    const payload = {
+      email: adminUser.email,
+      sub: adminUser.id,
+      tenantId: tenant.id,
+      impersonatedBy: rootUser.id,
+      impersonation: true,
+    };
+
+    const accessToken = this.jwtService.sign(payload, {
+      secret: this.config.get<string>('jwt.secret'),
+      expiresIn: this.config.get<string>('jwt.expiresIn') as any,
+    });
+
+    const refreshToken = this.jwtService.sign(payload, {
+      secret: this.config.get<string>('jwt.refreshSecret'),
+      expiresIn: this.config.get<string>('jwt.refreshExpiresIn') as any,
+    });
+
+    const sessionId = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    await this.cacheService.set(CacheKeys.userSession(adminUser.id, sessionId), { active: true, impersonatedBy: rootUser.id }, 604800);
+
+    await this.db.auditLog.create({
+      data: {
+        tenantId: tenant.id,
+        userId: rootUser.id,
+        action: 'SUPER_ADMIN_IMPERSONATE_TENANT',
+        resource: 'Tenant',
+        resourceId: tenant.id,
+        newValues: { targetAdminId: adminUser.id, targetAdminEmail: adminUser.email, tenantSlug: tenant.slug },
+        correlationId: `imp-${Date.now()}`,
+      },
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+      adminEmail: adminUser.email,
+      impersonatedBy: rootUser.email,
     };
   }
 

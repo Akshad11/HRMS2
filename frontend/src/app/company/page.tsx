@@ -32,32 +32,19 @@ import {
   Area,
 } from 'recharts';
 
-const attendanceTrendData = [
-  { day: 'Mon', present: 45, late: 2 },
-  { day: 'Tue', present: 46, late: 1 },
-  { day: 'Wed', present: 44, late: 3 },
-  { day: 'Thu', present: 47, late: 1 },
-  { day: 'Fri', present: 42, late: 4 },
-];
-
-const headcountGrowthData = [
-  { month: 'Jan', count: 32 },
-  { month: 'Feb', count: 35 },
-  { month: 'Mar', count: 38 },
-  { month: 'Apr', count: 42 },
-  { month: 'May', count: 45 },
-  { month: 'Jun', count: 48 },
-];
-
 export default function CompanyDashboardPage() {
-  const [stats, setStats] = useState<CompanyStats>({
-    totalEmployees: 48,
-    presentToday: 42,
-    lateToday: 3,
-    onLeaveToday: 3,
-    openJobs: 4,
-    pendingApprovals: 5,
-    attendanceRate: 88,
+  const [stats, setStats] = useState<any>({
+    totalEmployees: 0,
+    presentToday: 0,
+    lateToday: 0,
+    onLeaveToday: 0,
+    openJobs: 0,
+    pendingApprovals: 0,
+    attendanceRate: 0,
+    attendanceTrend: [],
+    headcountGrowth: [],
+    recentPendingLeaves: [],
+    recentJoiners: [],
   });
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -155,13 +142,13 @@ export default function CompanyDashboardPage() {
               <p className="text-xs text-muted-foreground">Daily check-in stats & punctuality metric</p>
             </div>
             <span className="text-[10px] font-mono font-bold px-2 py-1 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded-lg border border-emerald-200 dark:border-emerald-800">
-              96% Average Punctuality
+              {stats.attendanceRate}% Average Punctuality
             </span>
           </div>
 
           <div className="h-64 w-full pt-2">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={attendanceTrendData}>
+              <AreaChart data={stats.attendanceTrend || []}>
                 <defs>
                   <linearGradient id="colorPresent" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
@@ -186,7 +173,7 @@ export default function CompanyDashboardPage() {
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={headcountGrowthData}>
+              <BarChart data={stats.headcountGrowth || []}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                 <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
                 <YAxis stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
@@ -228,41 +215,38 @@ export default function CompanyDashboardPage() {
           </div>
         </div>
 
-        {/* Upcoming Birthdays & Anniversaries */}
+        {/* Recent Joiners & Milestones */}
         <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-xs">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
               <Cake className="h-4 w-4 text-pink-500" />
-              <h3 className="text-sm font-bold text-foreground">Milestones & Birthdays</h3>
+              <h3 className="text-sm font-bold text-foreground">Recent Joiners & Milestones</h3>
             </div>
-            <span className="text-xs text-muted-foreground">This Week</span>
+            <Link href="/company/employees" className="text-xs text-indigo-600 hover:underline font-semibold">
+              Directory →
+            </Link>
           </div>
           <div className="space-y-3">
-            <div className="flex items-center justify-between p-3 bg-muted/40 rounded-xl border border-border">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-pink-100 dark:bg-pink-950/50 text-pink-600 flex items-center justify-center font-bold text-xs">
-                  SJ
+            {(stats.recentJoiners || []).length > 0 ? (
+              stats.recentJoiners.map((emp: any) => (
+                <div key={emp.id} className="flex items-center justify-between p-3 bg-muted/40 rounded-xl border border-border">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center font-bold text-xs">
+                      {(emp.firstName?.[0] || '') + (emp.lastName?.[0] || '')}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-foreground">{emp.firstName} {emp.lastName}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {emp.department?.name || 'Team'} · Joined {new Date(emp.joiningDate).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                  <Award className="h-4 w-4 text-amber-500" />
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-foreground">Sarah Jenkins</p>
-                  <p className="text-[10px] text-muted-foreground">Birthday · July 28</p>
-                </div>
-              </div>
-              <Cake className="h-4 w-4 text-pink-500" />
-            </div>
-
-            <div className="flex items-center justify-between p-3 bg-muted/40 rounded-xl border border-border">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center font-bold text-xs">
-                  AR
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-foreground">Alex Rivera</p>
-                  <p className="text-[10px] text-muted-foreground">2-Year Anniversary · July 30</p>
-                </div>
-              </div>
-              <Award className="h-4 w-4 text-amber-500" />
-            </div>
+              ))
+            ) : (
+              <p className="text-xs text-muted-foreground py-4 text-center">No recent joiners.</p>
+            )}
           </div>
         </div>
 
@@ -278,20 +262,30 @@ export default function CompanyDashboardPage() {
             </Link>
           </div>
           <div className="space-y-3">
-            <div className="p-3 bg-muted/40 rounded-xl border border-border space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-foreground">Alex Rivera</span>
-                <span className="text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 font-bold px-2 py-0.5 rounded">
-                  Leave Request
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground">2 Days · Casual Leave (July 28 - July 29)</p>
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <Link href="/company/leave" className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] rounded-lg">
-                  Review & Approve
-                </Link>
-              </div>
-            </div>
+            {(stats.recentPendingLeaves || []).length > 0 ? (
+              stats.recentPendingLeaves.map((leave: any) => (
+                <div key={leave.id} className="p-3 bg-muted/40 rounded-xl border border-border space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-foreground">
+                      {leave.employee ? `${leave.employee.firstName} ${leave.employee.lastName}` : 'Employee'}
+                    </span>
+                    <span className="text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 font-bold px-2 py-0.5 rounded">
+                      {leave.leaveType} Leave
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {leave.daysCount} Day(s) · {leave.startDate} to {leave.endDate}
+                  </p>
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <Link href="/company/leave" className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] rounded-lg">
+                      Review & Approve
+                    </Link>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-muted-foreground py-4 text-center">No pending leave approvals.</p>
+            )}
           </div>
         </div>
       </div>

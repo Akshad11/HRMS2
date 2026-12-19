@@ -40,8 +40,8 @@ export default function TenantBackupPage() {
   const getApiConfig = () => {
     const rawBaseUrl = getDynamicBaseUrl();
     const baseUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
-    const token = getAccessToken() || localStorage.getItem('aegis-access-token') || localStorage.getItem('token') || '';
-    const tenantId = localStorage.getItem('aegis-selected-tenant-id') || localStorage.getItem('tenantId') || '';
+    const token = getAccessToken() || localStorage.getItem('rostryx-access-token') || localStorage.getItem('token') || '';
+    const tenantId = localStorage.getItem('rostryx-selected-tenant-id') || localStorage.getItem('tenantId') || '';
     return { baseUrl, token, tenantId };
   };
 

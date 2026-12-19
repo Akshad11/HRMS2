@@ -99,8 +99,9 @@ export default function EmployeeLoginPage() {
           email: profile.email,
           name: profile.name,
           role: profile.role,
+          isRootSeed: Boolean((profile as any).isRootSeed),
           permissions: profile.permissions,
-          tenantId: profile.tenantId || 'tn_1',
+          tenantId: profile.tenantId || '',
         },
         accessToken,
         refreshToken,
@@ -113,7 +114,7 @@ export default function EmployeeLoginPage() {
       });
 
       const role = (profile.role || '').toLowerCase();
-      if (role === 'super_admin' || profile.email === 'superadmin@system.com' || profile.email === 'akshad.dhole14@gmail.com') {
+      if (role === 'super_admin' || (profile as any).isRootSeed) {
         router.push('/super-admin');
       } else if (role === 'admin' || role === 'tenant_admin' || role === 'company_admin') {
         router.push('/company');

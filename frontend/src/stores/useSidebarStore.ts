@@ -21,7 +21,7 @@ export const useSidebarStore = create<SidebarState>()(
       setMobileOpen: (isMobileOpen) => set({ isMobileOpen }),
     }),
     {
-      name: 'aegis-admin-sidebar',
+      name: 'rostryx-admin-sidebar',
       partialize: (state) => ({ isCollapsed: state.isCollapsed }), // Persist only desktop collapsed preference
     }
   )

@@ -117,6 +117,17 @@ export class TenantService {
     return response.data;
   }
 
+  static async impersonateTenant(id: string): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    tenant: { id: string; name: string; slug: string };
+    adminEmail: string;
+    impersonatedBy: string;
+  }> {
+    const response = await apiClient.post(`/tenants/${id}/impersonate`);
+    return response.data;
+  }
+
   static async deleteTenant(id: string): Promise<boolean> {
     await apiClient.delete(`/tenants/${id}`);
     return true;

@@ -2,7 +2,7 @@ import { PlatformSettings } from '../types/settings';
 
 export const DEFAULT_SETTINGS: PlatformSettings = {
   branding: {
-    appName: 'Aegis Admin',
+    appName: 'Rostryx Admin',
     appLogo: '🛡️',
     favicon: '🛡️',
     primaryColor: '#4f46e5', // Indigo 600
@@ -10,9 +10,9 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
     accentColor: '#06b6d4', // Cyan 500
     sidebarLogo: '🛡️',
     sidebarWidth: 260,
-    companyName: 'Aegis Corp',
-    supportEmail: 'support@aegis.com',
-    footerText: '© 2026 Aegis HRMS. All rights reserved.',
+    companyName: 'Rostryx',
+    supportEmail: 'support@rostryx.in',
+    footerText: '© 2026 Rostryx. All rights reserved.',
     loginBackground: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)',
     loginLogo: '🛡️',
     dashboardLogo: '🛡️',
@@ -34,7 +34,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   },
   storage: {
     provider: 'local',
-    bucketName: 'aegis-hrms-storage',
+    bucketName: 'rostryx-hrms-storage',
     region: 'us-east-1',
     endpoint: 'http://localhost:9000',
     maxUploadSizeMb: 50,
@@ -49,13 +49,13 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
     emailNotifications: true,
     slackNotifications: false,
     webhookUrl: '',
-    systemAlertsEmail: 'alerts@aegis.com',
+    systemAlertsEmail: 'alerts@rostryx.in',
   },
   mail: {
     smtpHost: 'smtp.mailtrap.io',
     smtpPort: 2525,
-    smtpUser: 'aegis_smtp',
-    smtpSender: 'noreply@aegis.com',
+    smtpUser: 'rostryx_smtp',
+    smtpSender: 'noreply@rostryx.in',
   },
   licenseDefaults: {
     defaultPlan: 'Starter',
