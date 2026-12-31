@@ -57,7 +57,15 @@ export class EmployeeDocumentService {
 
     const userEmployeeId = currentEmployee?.id;
 
-    if (isFullAdmin) {
+    const hasConfidentialOrVerifyAccess =
+      userPermissions.includes('employee_docs.view_confidential') ||
+      userPermissions.includes('employee_docs.verify') ||
+      userPermissions.includes('hr.manage') ||
+      userPermissions.includes('legal.manage') ||
+      userRoles.includes('hr_manager') ||
+      userRoles.includes('legal_manager');
+
+    if (isFullAdmin || hasConfidentialOrVerifyAccess) {
       return {
         allowedLevels: ['EMPLOYEE_VISIBLE', 'MANAGER_AND_HR', 'STRICTLY_CONFIDENTIAL_HR'],
         isFullAdmin: true,
@@ -67,7 +75,7 @@ export class EmployeeDocumentService {
       };
     }
 
-    const hasViewPerm = userPermissions.includes('employee_docs.view') || userRoles.includes('hr_manager');
+    const hasViewPerm = userPermissions.includes('employee_docs.view') || userPermissions.includes('legal.contracts');
 
     let isManager = false;
     let isSelf = false;

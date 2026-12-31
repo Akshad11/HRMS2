@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CompanyService } from './company.service';
 import { DatabaseService } from '../../database/database.service';
+import { EncryptionService } from '../../infrastructure/encryption/encryption.service';
 
 describe('CompanyService - Employee Code Generation (YYDDNNNN)', () => {
   let service: CompanyService;
@@ -21,6 +22,21 @@ describe('CompanyService - Employee Code Generation (YYDDNNNN)', () => {
       providers: [
         CompanyService,
         { provide: DatabaseService, useValue: databaseService },
+        {
+          provide: EncryptionService,
+          useValue: {
+            encrypt: jest.fn((v: string) => `enc:${v}`),
+            decrypt: jest.fn((v: string) => (v?.startsWith('enc:') ? v.slice(4) : v)),
+          },
+        },
+        {
+          provide: 'StorageInterface',
+          useValue: {
+            uploadFile: jest.fn(),
+            getPresignedUrl: jest.fn(),
+            deleteFile: jest.fn(),
+          },
+        },
       ],
     }).compile();
 

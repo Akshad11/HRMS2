@@ -52,6 +52,13 @@ model Tenant {
   onboardingTasks           OnboardingTask[]
   trainingCourses           TrainingCourse[]
   approvalWorkflows         ApprovalWorkflow[]
+  exitClearances            ExitClearance[]
+  biometricDevices          BiometricDevice[]
+  regularizationRequests    RegularizationRequest[]
+  taxDeclarations           TaxDeclaration[]
+  expenseClaims             ExpenseClaim[]
+  adhocPayouts              AdhocPayout[]
+  bgvLinks                  BgvLink[]
 
   @@index([slug])
   @@map("tenants")
@@ -208,11 +215,16 @@ model Branch {
   city        String
   country     String   @default("USA")
   isHeadquarters Boolean @default(false) @map("is_headquarters")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  latitude       Float?
+  longitude      Float?
+  radiusMeters   Int?    @default(200) @map("radius_meters")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  employees   Employee[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employees        Employee[]
+  holidays         Holiday[]
+  biometricDevices BiometricDevice[]
 
   @@index([tenantId])
   @@map("branches")
@@ -228,7 +240,22 @@ model Employee {
   email         String
   phone         String?
   joiningDate   DateTime  @map("joining_date")
-  status        String    @default("Active") // Active, OnLeave, Terminated
+  status        String    @default("Active") // Active, OnLeave, Terminated, Relieved
+  relievedAt    DateTime? @map("relieved_at")
+  lastWorkingDay DateTime? @map("last_working_day")
+  exitReason    String?   @map("exit_reason")
+  noticePeriodDays Int?   @map("notice_period_days")
+  panEncrypted         String?   @map("pan_encrypted")
+  panMasked            String?   @map("pan_masked")
+  uan                  String?
+  aadhaarLast4         String?   @map("aadhaar_last4")
+  bankAccountEncrypted String?   @map("bank_account_encrypted")
+  bankAccountMasked    String?   @map("bank_account_masked")
+  ifscCode             String?   @map("ifsc_code")
+  bankName             String?   @map("bank_name")
+  probationEndDate     DateTime? @map("probation_end_date")
+  contractEndDate      DateTime? @map("contract_end_date")
+  visaExpiryDate       DateTime? @map("visa_expiry_date")
   departmentId  String?   @map("department_id") @db.Uuid
   designationId String?   @map("designation_id") @db.Uuid
   branchId      String?   @map("branch_id") @db.Uuid
@@ -258,6 +285,11 @@ model Employee {
   documentGroupMemberships DocumentGroupMember[]
   payslips           Payslip[]
   onboardingTasks    OnboardingTask[]
+  exitClearances     ExitClearance[]
+  regularizationRequests RegularizationRequest[]
+  taxDeclarations    TaxDeclaration[]
+  expenseClaims      ExpenseClaim[]
+  adhocPayouts       AdhocPayout[]
 
   @@index([tenantId])
   @@map("employees")
@@ -277,6 +309,10 @@ model Attendance {
   totalWorkMinutes  Int?     @default(0) @map("total_work_minutes")
   totalBreakMinutes Int?     @default(0) @map("total_break_minutes")
   currentStatus     String?  @default("CLOCKED_OUT") @map("current_status")
+  checkInLat        Float?   @map("check_in_lat")
+  checkInLng        Float?   @map("check_in_lng")
+  checkInIp         String?  @map("check_in_ip")
+  geoStatus         String?  @map("geo_status")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
@@ -328,13 +364,15 @@ model LeaveAllocation {
 model Holiday {
   id          String   @id @default(uuid()) @db.Uuid
   tenantId    String   @map("tenant_id") @db.Uuid
+  branchId    String?  @map("branch_id") @db.Uuid
   title       String
   date        String
   isMandatory Boolean  @default(true) @map("is_mandatory")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
   @@map("holidays")
@@ -363,7 +401,10 @@ model PayrollConfig {
   basicPercentage Float    @default(50) @map("basic_percentage")
   hraPercentage   Float    @default(30) @map("hra_percentage")
   pfEnabled       Boolean  @default(true) @map("pf_enabled")
+  pfWageCap       Boolean  @default(true) @map("pf_wage_cap")
   esiEnabled      Boolean  @default(true) @map("esi_enabled")
+  ptEnabled       Boolean  @default(true) @map("pt_enabled")
+  lwfEnabled      Boolean  @default(false) @map("lwf_enabled")
   taxSlabType     String   @default("New Regime") @map("tax_slab_type")
   payCycleDay     Int      @default(30) @map("pay_cycle_day")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -760,9 +801,18 @@ model Payslip {
   basicSalary      Float    @default(0) @map("basic_salary")
   hra              Float    @default(0)
   specialAllowance Float    @default(0) @map("special_allowance")
+  overtimePay      Float    @default(0) @map("overtime_pay")
+  reimbursements   Float    @default(0)
+  adhocPayouts     Float    @default(0) @map("adhoc_payouts")
   grossSalary      Float    @default(0) @map("gross_salary")
   pfDeduction      Float    @default(0) @map("pf_deduction")
+  esiDeduction     Float    @default(0) @map("esi_deduction")
+  ptDeduction      Float    @default(0) @map("pt_deduction")
+  lwfDeduction     Float    @default(0) @map("lwf_deduction")
+  lopDays          Float    @default(0) @map("lop_days")
+  lopDeduction     Float    @default(0) @map("lop_deduction")
   taxDeduction     Float    @default(0) @map("tax_deduction")
+  taxRegime        String   @default("New Regime") @map("tax_regime")
   netPay           Float    @default(0) @map("net_pay")
   status           String   @default("Paid")
   createdAt        DateTime @default(now()) @map("created_at")
@@ -829,6 +879,194 @@ model ApprovalWorkflow {
 
   @@index([tenantId])
   @@map("approval_workflows")
+}
+
+model ExitClearance {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  employeeId  String    @map("employee_id") @db.Uuid
+  department  String    // IT, Finance, HR, Manager, Admin
+  status      String    @default("Pending") // Pending, Cleared, Hold
+  remarks     String?
+  clearedById String?   @map("cleared_by_id") @db.Uuid
+  clearedAt   DateTime? @map("cleared_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@map("exit_clearances")
+}
+
+model BiometricDevice {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  branchId     String?   @map("branch_id") @db.Uuid
+  name         String
+  serialNumber String    @map("serial_number")
+  apiKeyHash   String    @map("api_key_hash")
+  apiKeyMask   String    @map("api_key_mask")
+  lastSyncAt   DateTime? @map("last_sync_at")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@map("biometric_devices")
+}
+
+model RegularizationRequest {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  employeeId        String    @map("employee_id") @db.Uuid
+  attendanceId      String?   @map("attendance_id") @db.Uuid
+  date              String
+  requestedCheckIn  String?   @map("requested_check_in")
+  requestedCheckOut String?   @map("requested_check_out")
+  reason            String
+  status            String    @default("Pending") // Pending, Approved, Rejected
+  reviewedById      String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt        DateTime? @map("reviewed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@map("regularization_requests")
+}
+
+model TaxDeclaration {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  employeeId       String   @map("employee_id") @db.Uuid
+  financialYear    String   @default("2026-27") @map("financial_year")
+  regime           String   @default("New Regime") // New Regime, Old Regime
+  section80C       Float    @default(0) @map("section_80c")
+  section80D       Float    @default(0) @map("section_80d")
+  hraExemption     Float    @default(0) @map("hra_exemption")
+  otherDeductions  Float    @default(0) @map("other_deductions")
+  proofStatus      String   @default("Declared") @map("proof_status") // Declared, Verified, Rejected
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, financialYear])
+  @@index([tenantId])
+  @@map("tax_declarations")
+}
+
+model ExpenseClaim {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  employeeId   String    @map("employee_id") @db.Uuid
+  category     String    // Travel, Meals, Internet, Medical, Equipment, Other
+  title        String
+  amount       Float
+  expenseDate  String    @map("expense_date")
+  receiptUrl   String?   @map("receipt_url")
+  notes        String?
+  status       String    @default("Pending") // Pending, Approved, Rejected, Paid
+  payrollRunId String?   @map("payroll_run_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@map("expense_claims")
+}
+
+model AdhocPayout {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  employeeId   String   @map("employee_id") @db.Uuid
+  type         String   // Stipend, Bonus, Overtime, FnF_Settlement, Recovery
+  title        String
+  amount       Float    // positive for payout, negative for recovery
+  month        String
+  status       String   @default("Pending") // Pending, Included, Cancelled
+  payrollRunId String?  @map("payroll_run_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@map("adhoc_payouts")
+}
+
+model BgvLink {
+  id                    String    @id @default(uuid()) @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  employeeId            String?   @map("employee_id") @db.Uuid
+  candidateName         String    @map("candidate_name")
+  candidateEmail        String    @map("candidate_email")
+  tokenHash             String    @unique @map("token_hash")
+  tokenMask             String    @map("token_mask")
+  tokenEncrypted        String?   @map("token_encrypted")
+  passwordHash          String?   @map("password_hash")
+  passwordEncrypted     String?   @map("password_encrypted")
+  formTitle             String    @default("Background Verification & KYC Form") @map("form_title")
+  formSchema            Json      @map("form_schema")
+  status                String    @default("Active") // Active, Submitted, Partially_ReRequested, Completed, Expired, Revoked
+  expiresAt             DateTime  @map("expires_at")
+  submittedAt           DateTime? @map("submitted_at")
+  lastReRequestedFields Json?     @map("last_re_requested_fields")
+  reRequestNote         String?   @map("re_request_note")
+  createdById           String?   @map("created_by_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  submissions BgvSubmission[]
+
+  @@index([tenantId])
+  @@index([tokenHash])
+  @@map("bgv_links")
+}
+
+model BgvSubmission {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  bgvLinkId       String    @map("bgv_link_id") @db.Uuid
+  fieldKey        String    @map("field_key")
+  fieldLabel      String    @map("field_label")
+  fieldType       String    @default("text") // text, date, file
+  textValue       String?   @map("text_value")
+  fileUrl         String?   @map("file_url")
+  fileName        String?   @map("file_name")
+  mimeType        String?   @map("mime_type")
+  fileSize        Int?      @map("file_size")
+  reviewStatus    String    @default("Pending") // Pending, Verified, Rejected, ReRequested
+  rejectionReason String?   @map("rejection_reason")
+  reviewedById    String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime? @map("reviewed_at")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  bgvLink BgvLink @relation(fields: [bgvLinkId], references: [id], onDelete: Cascade)
+
+  @@unique([bgvLinkId, fieldKey])
+  @@index([tenantId])
+  @@index([bgvLinkId])
+  @@map("bgv_submissions")
 }
 
 

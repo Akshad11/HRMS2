@@ -129,19 +129,13 @@ export default function AuditLogsPage() {
         title="Audit Timeline"
         description="View granular, system-wide configuration events, database changes, envelope key rotations, and user sessions."
         actions={
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+              Immutable Audit Trail
+            </span>
             <Button variant="outline" size="sm" className="text-xs font-bold" onClick={handleExportLogs}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               Export CSV
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs text-red-500 hover:text-red-655 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-200 font-bold"
-              onClick={() => setIsClearConfirmOpen(true)}
-            >
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-              Clear Timeline
             </Button>
           </div>
         }

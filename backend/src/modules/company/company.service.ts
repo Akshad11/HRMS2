@@ -1,13 +1,23 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { EncryptionService } from '../../infrastructure/encryption/encryption.service';
+import { STORAGE_PROVIDER_TOKEN } from '../../infrastructure/storage/storage-provider.factory';
+import { StorageInterface } from '../../infrastructure/storage/storage.interface';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import * as nodemailer from 'nodemailer';
 import { isUuid } from '../../shared/utils/uuid.util';
 import { normalizeFileUrl } from '../../shared/utils/file-url.util';
+import { buildSimplePdfBuffer } from '../../shared/utils/pdf-generator.util';
 
 @Injectable()
 export class CompanyService {
-  constructor(private readonly prisma: DatabaseService) { }
+  constructor(
+    private readonly prisma: DatabaseService,
+    private readonly encryptionService: EncryptionService,
+    @Inject(STORAGE_PROVIDER_TOKEN)
+    private readonly storageProvider: StorageInterface,
+  ) { }
 
   private async getValidTenantId(tenantIdInput?: string, allowFallback = false): Promise<string | null> {
     if (tenantIdInput && tenantIdInput.trim()) {
@@ -202,8 +212,9 @@ export class CompanyService {
         clockStatus = todayAtt.currentStatus || (todayAtt.checkIn ? (todayAtt.checkOut ? 'CLOCKED_OUT' : 'CLOCKED_IN') : 'NOT_CLOCKED_IN');
       }
 
+      const { panEncrypted: _pe, bankAccountEncrypted: _be, ...safeEmp } = emp;
       return {
-        ...emp,
+        ...safeEmp,
         todayAttendance: {
           currentStatus: clockStatus,
           checkIn: todayAtt?.checkIn || null,
@@ -399,6 +410,7 @@ export class CompanyService {
       throw new NotFoundException(`Employee with ID ${id} not found.`);
     }
 
+    const isExiting = dto.status === 'Terminated' || dto.status === 'Relieved';
     const updateData: any = {
       ...(dto.firstName && { firstName: dto.firstName }),
       ...(dto.lastName && { lastName: dto.lastName }),
@@ -410,6 +422,10 @@ export class CompanyService {
       ...(dto.managerId !== undefined && { managerId: isUuid(dto.managerId) ? dto.managerId : null }),
       ...(dto.salary !== undefined && { salary: (dto.salary === null || isNaN(parseFloat(dto.salary))) ? 0 : parseFloat(dto.salary) }),
       ...(dto.status && { status: dto.status }),
+      ...(dto.exitReason !== undefined && { exitReason: dto.exitReason }),
+      ...(dto.noticePeriodDays !== undefined && { noticePeriodDays: Number(dto.noticePeriodDays) || null }),
+      ...(dto.lastWorkingDay !== undefined && { lastWorkingDay: dto.lastWorkingDay ? new Date(dto.lastWorkingDay) : null }),
+      ...(isExiting ? { relievedAt: new Date() } : dto.status === 'Active' ? { relievedAt: null } : {}),
     };
 
     const include: any = {
@@ -452,6 +468,13 @@ export class CompanyService {
         }).catch((err) => {
           console.warn(`[Sync User Status] Failed to update user status for ${targetUserId}:`, err.message);
         });
+      }
+
+      if (isExiting) {
+        await this.prisma.asset.updateMany({
+          where: { tenantId, assignedToId: id },
+          data: { assignedToId: null, status: 'Available' },
+        }).catch(() => {});
       }
     }
 
@@ -666,7 +689,16 @@ export class CompanyService {
 
   async createBranch(tenantId: string, dto: any) {
     return this.prisma.branch.create({
-      data: { tenantId, name: dto.name, city: dto.city, country: dto.country || 'USA', isHeadquarters: dto.isHeadquarters || false },
+      data: {
+        tenantId,
+        name: dto.name,
+        city: dto.city,
+        country: dto.country || 'USA',
+        isHeadquarters: dto.isHeadquarters || false,
+        ...(dto.latitude !== undefined && dto.latitude !== '' ? { latitude: Number(dto.latitude) } : {}),
+        ...(dto.longitude !== undefined && dto.longitude !== '' ? { longitude: Number(dto.longitude) } : {}),
+        ...(dto.radiusMeters !== undefined && dto.radiusMeters !== '' ? { radiusMeters: Number(dto.radiusMeters) } : {}),
+      },
     });
   }
 
@@ -685,6 +717,9 @@ export class CompanyService {
         ...(dto.city && { city: dto.city }),
         ...(dto.country && { country: dto.country }),
         ...(dto.isHeadquarters !== undefined && { isHeadquarters: dto.isHeadquarters }),
+        ...(dto.latitude !== undefined ? { latitude: dto.latitude === '' || dto.latitude === null ? null : Number(dto.latitude) } : {}),
+        ...(dto.longitude !== undefined ? { longitude: dto.longitude === '' || dto.longitude === null ? null : Number(dto.longitude) } : {}),
+        ...(dto.radiusMeters !== undefined ? { radiusMeters: Number(dto.radiusMeters) || 200 } : {}),
       },
     });
   }
@@ -838,13 +873,20 @@ export class CompanyService {
     if (!tenantId) return [];
     return this.prisma.holiday.findMany({
       where: { tenantId },
+      include: { branch: { select: { id: true, name: true } } },
       orderBy: { date: 'asc' },
     });
   }
 
   async createHoliday(tenantId: string, dto: any) {
     return this.prisma.holiday.create({
-      data: { tenantId, title: dto.title, date: dto.date, isMandatory: dto.isMandatory ?? true },
+      data: {
+        tenantId,
+        branchId: isUuid(dto.branchId) ? dto.branchId : null,
+        title: dto.title,
+        date: dto.date,
+        isMandatory: dto.isMandatory ?? true,
+      },
     });
   }
 
@@ -908,7 +950,7 @@ export class CompanyService {
     });
   }
 
-  // ─── 7. Payroll Engine ───────────────────────────────────────────────────
+  // ─── 7. Payroll Engine (India Statutory, LOP, Overtime, Expenses, F&F) ───
   async getPayrollConfig(tenantId: string) {
     const validTenantId = await this.getValidTenantId(tenantId);
     if (!validTenantId) {
@@ -916,7 +958,10 @@ export class CompanyService {
         basicPercentage: 50,
         hraPercentage: 30,
         pfEnabled: true,
+        pfWageCap: true,
         esiEnabled: true,
+        ptEnabled: true,
+        lwfEnabled: false,
         taxSlabType: 'New Regime',
         payCycleDay: 30,
       };
@@ -924,7 +969,16 @@ export class CompanyService {
     return this.prisma.payrollConfig.upsert({
       where: { tenantId: validTenantId },
       update: {},
-      create: { tenantId: validTenantId, basicPercentage: 50, hraPercentage: 30, pfEnabled: true, esiEnabled: true },
+      create: {
+        tenantId: validTenantId,
+        basicPercentage: 50,
+        hraPercentage: 30,
+        pfEnabled: true,
+        pfWageCap: true,
+        esiEnabled: true,
+        ptEnabled: true,
+        lwfEnabled: false,
+      },
     });
   }
 
@@ -933,59 +987,296 @@ export class CompanyService {
     if (!validTenantId) {
       throw new BadRequestException('Valid Tenant ID is required');
     }
+    const data = {
+      basicPercentage: dto.basicPercentage !== undefined ? Number(dto.basicPercentage) : undefined,
+      hraPercentage: dto.hraPercentage !== undefined ? Number(dto.hraPercentage) : undefined,
+      pfEnabled: dto.pfEnabled !== undefined ? Boolean(dto.pfEnabled) : undefined,
+      pfWageCap: dto.pfWageCap !== undefined ? Boolean(dto.pfWageCap) : undefined,
+      esiEnabled: dto.esiEnabled !== undefined ? Boolean(dto.esiEnabled) : undefined,
+      ptEnabled: dto.ptEnabled !== undefined ? Boolean(dto.ptEnabled) : undefined,
+      lwfEnabled: dto.lwfEnabled !== undefined ? Boolean(dto.lwfEnabled) : undefined,
+      taxSlabType: dto.taxSlabType,
+      payCycleDay: dto.payCycleDay !== undefined ? Number(dto.payCycleDay) : undefined,
+    };
     return this.prisma.payrollConfig.upsert({
       where: { tenantId: validTenantId },
-      update: dto,
-      create: { tenantId: validTenantId, ...dto },
+      update: data,
+      create: { tenantId: validTenantId, ...data },
     });
   }
 
-  async runPayroll(tenantId: string, month: string = 'July 2026') {
-    const [employees, config, branding] = await Promise.all([
+  private parseMonthToPrefix(monthLabel: string): string {
+    const months: Record<string, string> = {
+      january: '01', february: '02', march: '03', april: '04', may: '05', june: '06',
+      july: '07', august: '08', september: '09', october: '10', november: '11', december: '12',
+    };
+    const parts = (monthLabel || '').trim().split(/\s+/);
+    const m = months[(parts[0] || '').toLowerCase()];
+    const y = parts[1] && /^\d{4}$/.test(parts[1]) ? parts[1] : String(new Date().getFullYear());
+    return m ? `${y}-${m}` : new Date().toISOString().slice(0, 7);
+  }
+
+  private computeAnnualIndiaTax(annualCtc: number, regime: string, decl?: any): number {
+    if (annualCtc <= 0) return 0;
+    if (regime === 'Old Regime') {
+      const ded80c = Math.min(Number(decl?.section80C || 0), 150000);
+      const ded80d = Math.min(Number(decl?.section80D || 0), 75000);
+      const hraEx = Math.max(0, Number(decl?.hraExemption || 0));
+      const other = Math.max(0, Number(decl?.otherDeductions || 0));
+      const taxable = Math.max(0, annualCtc - 50000 - ded80c - ded80d - hraEx - other);
+      if (taxable <= 500000) return 0;
+      let tax = 0;
+      if (taxable > 1000000) {
+        tax += (taxable - 1000000) * 0.30 + 112500;
+      } else if (taxable > 500000) {
+        tax += (taxable - 500000) * 0.20 + 12500;
+      } else if (taxable > 250000) {
+        tax += (taxable - 250000) * 0.05;
+      }
+      return Math.round(tax * 1.04);
+    }
+    // New Regime (FY 2025-26/26-27)
+    const taxable = Math.max(0, annualCtc - 75000);
+    if (taxable <= 1200000) return 0;
+    let tax = 0;
+    const slabs = [
+      { limit: 2400000, rate: 0.30 },
+      { limit: 2000000, rate: 0.25 },
+      { limit: 1600000, rate: 0.20 },
+      { limit: 1200000, rate: 0.15 },
+      { limit: 800000, rate: 0.10 },
+      { limit: 400000, rate: 0.05 },
+    ];
+    let remaining = taxable;
+    for (const slab of slabs) {
+      if (remaining > slab.limit) {
+        tax += (remaining - slab.limit) * slab.rate;
+        remaining = slab.limit;
+      }
+    }
+    return Math.round(tax * 1.04);
+  }
+
+  private async computePayrollLines(tenantId: string, month: string) {
+    const monthPrefix = this.parseMonthToPrefix(month);
+    const [
+      allEmployees,
+      config,
+      branding,
+      declarations,
+      approvedExpenses,
+      pendingAdhoc,
+      unpaidLeaves,
+      attendances,
+      previousRun,
+    ] = await Promise.all([
       this.prisma.employee.findMany({
-        where: { tenantId, status: 'Active' },
+        where: { tenantId },
         include: { department: true, designation: true },
       }),
       this.getPayrollConfig(tenantId),
       this.getTenantBranding(tenantId),
+      this.prisma.taxDeclaration.findMany({ where: { tenantId } }),
+      this.prisma.expenseClaim.findMany({
+        where: { tenantId, status: 'Approved', payrollRunId: null },
+      }),
+      this.prisma.adhocPayout.findMany({
+        where: { tenantId, status: 'Pending', payrollRunId: null },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: { tenantId, status: 'Approved' },
+      }),
+      this.prisma.attendance.findMany({
+        where: { tenantId, date: { startsWith: monthPrefix } },
+      }),
+      this.prisma.payrollRun.findFirst({
+        where: { tenantId },
+        include: { payslips: true },
+        orderBy: { createdAt: 'desc' },
+      }),
     ]);
 
-    const currencySymbol = branding?.currencySymbol || '$';
+    const expenseByEmp = new Map<string, any[]>();
+    for (const exp of approvedExpenses) {
+      const list = expenseByEmp.get(exp.employeeId) || [];
+      list.push(exp);
+      expenseByEmp.set(exp.employeeId, list);
+    }
+
+    const adhocByEmp = new Map<string, any[]>();
+    for (const ap of pendingAdhoc) {
+      if (ap.month === month || ap.type === 'FnF_Settlement') {
+        const list = adhocByEmp.get(ap.employeeId) || [];
+        list.push(ap);
+        adhocByEmp.set(ap.employeeId, list);
+      }
+    }
+
+    const declByEmp = new Map<string, any>();
+    for (const d of declarations) {
+      declByEmp.set(d.employeeId, d);
+    }
+
+    const prevNetByEmp = new Map<string, number>();
+    for (const p of previousRun?.payslips || []) {
+      prevNetByEmp.set(p.employeeId, p.netPay);
+    }
+
+    // Include Active employees + any Relieved/Offboarding employee with pending F&F/expenses
+    const employees = allEmployees.filter(
+      (e) =>
+        e.status === 'Active' ||
+        (expenseByEmp.get(e.id)?.length || 0) > 0 ||
+        (adhocByEmp.get(e.id)?.length || 0) > 0,
+    );
+
+    const currencySymbol = branding?.currencySymbol || '₹';
     const basicPct = (config?.basicPercentage ?? 50) / 100;
     const hraPct = (config?.hraPercentage ?? 30) / 100;
     const specialPct = Math.max(0, 1 - basicPct - hraPct);
     const pfEnabled = config?.pfEnabled ?? true;
+    const pfWageCap = (config as any)?.pfWageCap ?? true;
+    const esiEnabled = config?.esiEnabled ?? true;
+    const ptEnabled = (config as any)?.ptEnabled ?? true;
+    const lwfEnabled = (config as any)?.lwfEnabled ?? false;
 
     const computed = employees.map((emp) => {
-      const baseSalary = emp.salary || 75000;
-      const basic = Math.round(baseSalary * basicPct);
-      const hra = Math.round(baseSalary * hraPct);
-      const specialAllowance = Math.round(baseSalary * specialPct);
-      const grossSalary = basic + hra + specialAllowance;
+      const annualCtc = emp.salary && emp.salary > 0 ? emp.salary : 0;
+      const monthlyCtc = emp.status === 'Active' ? annualCtc / 12 : 0;
+      const basic = Math.round(monthlyCtc * basicPct);
+      const hra = Math.round(monthlyCtc * hraPct);
+      const specialAllowance = Math.max(0, Math.round(monthlyCtc - basic - hra));
 
-      const pfDeduction = pfEnabled ? Math.round(basic * 0.12) : 0;
-      const taxDeduction = Math.round(grossSalary * 0.1);
-      const totalDeductions = pfDeduction + taxDeduction;
-      const netSalary = grossSalary - totalDeductions;
+      const empLeaves = unpaidLeaves.filter(
+        (l) =>
+          l.employeeId === emp.id &&
+          /unpaid|lop|without/i.test(l.leaveType) &&
+          (l.startDate.startsWith(monthPrefix) || l.endDate.startsWith(monthPrefix)),
+      );
+      const lopDays = empLeaves.reduce((s, l) => s + (l.daysCount || 0), 0);
+      const lopDeduction = lopDays > 0 && monthlyCtc > 0 ? Math.round((monthlyCtc / 30) * lopDays) : 0;
+
+      const empAtt = attendances.filter((a) => a.employeeId === emp.id);
+      const otMinutes = empAtt.reduce((s, a) => s + Math.max(0, (a.totalWorkMinutes || 0) - 540), 0);
+      const hourlyRate = monthlyCtc > 0 ? monthlyCtc / 176 : 0;
+      const overtimePay = otMinutes > 0 ? Math.round((otMinutes / 60) * hourlyRate) : 0;
+
+      const empExpenses = expenseByEmp.get(emp.id) || [];
+      const reimbursements = Math.round(empExpenses.reduce((s, x) => s + (x.amount || 0), 0));
+
+      const empAdhoc = adhocByEmp.get(emp.id) || [];
+      const adhocPayouts = Math.round(empAdhoc.reduce((s, x) => s + (x.amount || 0), 0));
+
+      const grossSalary = Math.max(0, basic + hra + specialAllowance + overtimePay - lopDeduction);
+
+      const pfBase = pfWageCap ? Math.min(basic, 15000) : basic;
+      const pfDeduction = pfEnabled && grossSalary > 0 ? Math.round(pfBase * 0.12) : 0;
+      const esiDeduction = esiEnabled && grossSalary > 0 && grossSalary <= 21000 ? Math.ceil(grossSalary * 0.0075) : 0;
+      const ptDeduction = ptEnabled && grossSalary >= 15000 ? 200 : 0;
+      const lwfDeduction = lwfEnabled && grossSalary > 0 ? 20 : 0;
+
+      const decl = declByEmp.get(emp.id);
+      const taxRegime = decl?.regime || config?.taxSlabType || 'New Regime';
+      const annualTax = emp.status === 'Active' ? this.computeAnnualIndiaTax(annualCtc, taxRegime, decl) : 0;
+      const taxDeduction = Math.round(annualTax / 12);
+
+      const totalDeductions = pfDeduction + esiDeduction + ptDeduction + lwfDeduction + taxDeduction + lopDeduction;
+      const netSalary = Math.max(
+        0,
+        grossSalary + reimbursements + adhocPayouts - pfDeduction - esiDeduction - ptDeduction - lwfDeduction - taxDeduction,
+      );
+
+      const warnings: string[] = [];
+      if (!emp.bankAccountMasked || !emp.ifscCode) warnings.push('Missing Bank/IFSC');
+      if (annualCtc > 250000 && !emp.panMasked) warnings.push('Missing PAN');
+      if (lopDays > 0) warnings.push(`${lopDays}d LOP`);
+      const prevNet = prevNetByEmp.get(emp.id);
+      if (prevNet && prevNet > 0) {
+        const variancePct = Math.abs((netSalary - prevNet) / prevNet) * 100;
+        if (variancePct >= 15) warnings.push(`Variance ${variancePct.toFixed(0)}% vs last run`);
+      }
 
       return {
         emp,
-        baseSalary,
+        annualCtc,
         basic,
         hra,
         specialAllowance,
+        overtimePay,
+        reimbursements,
+        adhocPayouts,
         grossSalary,
         pfDeduction,
+        esiDeduction,
+        ptDeduction,
+        lwfDeduction,
+        lopDays,
+        lopDeduction,
         taxDeduction,
+        taxRegime,
         totalDeductions,
         netSalary,
+        warnings,
+        expenseIds: empExpenses.map((x) => x.id),
+        adhocIds: empAdhoc.map((x) => x.id),
       };
     });
 
+    return { computed, currencySymbol };
+  }
+
+  async previewPayroll(tenantId: string, month: string = 'July 2026') {
+    const { computed, currencySymbol } = await this.computePayrollLines(tenantId, month);
+    const totalGross = computed.reduce((s, c) => s + c.grossSalary, 0);
+    const totalDeductions = computed.reduce((s, c) => s + c.totalDeductions, 0);
+    const totalNet = computed.reduce((s, c) => s + c.netSalary, 0);
+    const warningsCount = computed.filter((c) => c.warnings.length > 0).length;
+
+    return {
+      month,
+      currencySymbol,
+      employeeCount: computed.length,
+      totalGross,
+      totalDeductions,
+      totalNet,
+      warningsCount,
+      lines: computed.map((c) => ({
+        employeeId: c.emp.id,
+        employeeCode: c.emp.employeeId,
+        name: `${c.emp.firstName} ${c.emp.lastName}`,
+        status: c.emp.status,
+        department: c.emp.department?.name || 'General',
+        annualCtc: c.annualCtc,
+        basic: c.basic,
+        hra: c.hra,
+        specialAllowance: c.specialAllowance,
+        overtimePay: c.overtimePay,
+        reimbursements: c.reimbursements,
+        adhocPayouts: c.adhocPayouts,
+        grossSalary: c.grossSalary,
+        pfDeduction: c.pfDeduction,
+        esiDeduction: c.esiDeduction,
+        ptDeduction: c.ptDeduction,
+        lwfDeduction: c.lwfDeduction,
+        lopDays: c.lopDays,
+        lopDeduction: c.lopDeduction,
+        taxDeduction: c.taxDeduction,
+        taxRegime: c.taxRegime,
+        netSalary: c.netSalary,
+        warnings: c.warnings,
+      })),
+    };
+  }
+
+  async runPayroll(tenantId: string, month: string = 'July 2026') {
+    const { computed, currencySymbol } = await this.computePayrollLines(tenantId, month);
     const totalGross = computed.reduce((sum, item) => sum + item.grossSalary, 0);
     const totalDeductions = computed.reduce((sum, item) => sum + item.totalDeductions, 0);
     const totalNet = computed.reduce((sum, item) => sum + item.netSalary, 0);
     const processedDate = new Date().toISOString().split('T')[0];
+
+    const expenseIds = computed.flatMap((c) => c.expenseIds);
+    const adhocIds = computed.flatMap((c) => c.adhocIds);
 
     const run = await this.prisma.payrollRun.create({
       data: {
@@ -1004,15 +1295,37 @@ export class CompanyService {
             basicSalary: c.basic,
             hra: c.hra,
             specialAllowance: c.specialAllowance,
+            overtimePay: c.overtimePay,
+            reimbursements: c.reimbursements,
+            adhocPayouts: c.adhocPayouts,
             grossSalary: c.grossSalary,
             pfDeduction: c.pfDeduction,
+            esiDeduction: c.esiDeduction,
+            ptDeduction: c.ptDeduction,
+            lwfDeduction: c.lwfDeduction,
+            lopDays: c.lopDays,
+            lopDeduction: c.lopDeduction,
             taxDeduction: c.taxDeduction,
+            taxRegime: c.taxRegime,
             netPay: c.netSalary,
             status: 'Paid',
           })),
         },
       },
     });
+
+    if (expenseIds.length > 0) {
+      await this.prisma.expenseClaim.updateMany({
+        where: { id: { in: expenseIds }, tenantId },
+        data: { status: 'Paid', payrollRunId: run.id },
+      });
+    }
+    if (adhocIds.length > 0) {
+      await this.prisma.adhocPayout.updateMany({
+        where: { id: { in: adhocIds }, tenantId },
+        data: { status: 'Included', payrollRunId: run.id },
+      });
+    }
 
     const payslips = computed.map((c) => ({
       id: `pay-${c.emp.id}-${run.id.slice(0, 8)}`,
@@ -1024,13 +1337,22 @@ export class CompanyService {
       department: c.emp.department?.name || 'General',
       designation: c.emp.designation?.title || 'Specialist',
       currencySymbol,
-      baseSalary: c.baseSalary,
+      baseSalary: c.annualCtc,
       basic: c.basic,
       hra: c.hra,
       specialAllowance: c.specialAllowance,
+      overtimePay: c.overtimePay,
+      reimbursements: c.reimbursements,
+      adhocPayouts: c.adhocPayouts,
       grossSalary: c.grossSalary,
       pfDeduction: c.pfDeduction,
+      esiDeduction: c.esiDeduction,
+      ptDeduction: c.ptDeduction,
+      lwfDeduction: c.lwfDeduction,
+      lopDays: c.lopDays,
+      lopDeduction: c.lopDeduction,
       taxDeduction: c.taxDeduction,
+      taxRegime: c.taxRegime,
       totalDeductions: c.totalDeductions,
       netSalary: c.netSalary,
       status: 'Processed',
@@ -1039,6 +1361,7 @@ export class CompanyService {
 
     return {
       runId: run.id,
+      id: run.id,
       month,
       processedCount: payslips.length,
       totalDisbursed: totalNet,
@@ -1051,7 +1374,7 @@ export class CompanyService {
     const tenantId = await this.getValidTenantId(tenantIdInput);
     if (!tenantId) return [];
     const branding = await this.getTenantBranding(tenantId);
-    const currencySymbol = branding?.currencySymbol || '$';
+    const currencySymbol = branding?.currencySymbol || '₹';
 
     const runs = await this.prisma.payrollRun.findMany({
       where: { tenantId },
@@ -1091,15 +1414,110 @@ export class CompanyService {
         basic: p.basicSalary,
         hra: p.hra,
         specialAllowance: p.specialAllowance,
+        overtimePay: (p as any).overtimePay || 0,
+        reimbursements: (p as any).reimbursements || 0,
+        adhocPayouts: (p as any).adhocPayouts || 0,
         grossSalary: p.grossSalary,
         pfDeduction: p.pfDeduction,
+        esiDeduction: (p as any).esiDeduction || 0,
+        ptDeduction: (p as any).ptDeduction || 0,
+        lwfDeduction: (p as any).lwfDeduction || 0,
+        lopDays: (p as any).lopDays || 0,
+        lopDeduction: (p as any).lopDeduction || 0,
         taxDeduction: p.taxDeduction,
-        totalDeductions: p.pfDeduction + p.taxDeduction,
+        taxRegime: (p as any).taxRegime || 'New Regime',
+        totalDeductions:
+          p.pfDeduction +
+          ((p as any).esiDeduction || 0) +
+          ((p as any).ptDeduction || 0) +
+          ((p as any).lwfDeduction || 0) +
+          ((p as any).lopDeduction || 0) +
+          p.taxDeduction,
         netSalary: p.netPay,
         status: p.status,
         processedDate: p.createdAt.toISOString().split('T')[0],
       })),
     }));
+  }
+
+  async getBankAdvice(tenantId: string, runId: string) {
+    const run = await this.prisma.payrollRun.findFirst({
+      where: { id: runId, tenantId },
+      include: {
+        payslips: {
+          include: { employee: true },
+        },
+      },
+    });
+    if (!run) throw new NotFoundException('Payroll run not found');
+
+    return run.payslips.map((p) => ({
+      employeeCode: p.employee?.employeeId || '',
+      beneficiaryName: p.employee ? `${p.employee.firstName} ${p.employee.lastName}` : 'Employee',
+      bankName: p.employee?.bankName || 'N/A',
+      accountNumber: p.employee?.bankAccountMasked || 'MISSING',
+      ifscCode: p.employee?.ifscCode || 'MISSING',
+      amount: p.netPay,
+      narration: `Salary ${run.month} - ${p.employee?.employeeId || ''}`,
+      paymentMode: p.employee?.ifscCode ? 'NEFT' : 'HOLD',
+    }));
+  }
+
+  async getExpenseClaims(tenantId: string) {
+    return this.prisma.expenseClaim.findMany({
+      where: { tenantId },
+      include: {
+        employee: { select: { id: true, employeeId: true, firstName: true, lastName: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async reviewExpenseClaim(tenantId: string, id: string, status: 'Approved' | 'Rejected') {
+    const claim = await this.prisma.expenseClaim.findFirst({ where: { id, tenantId } });
+    if (!claim) throw new NotFoundException('Expense claim not found');
+    return this.prisma.expenseClaim.update({
+      where: { id },
+      data: { status, reviewedAt: new Date() },
+    });
+  }
+
+  async getAdhocPayouts(tenantId: string) {
+    return this.prisma.adhocPayout.findMany({
+      where: { tenantId },
+      include: {
+        employee: { select: { id: true, employeeId: true, firstName: true, lastName: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createAdhocPayout(tenantId: string, dto: any) {
+    const emp = await this.prisma.employee.findFirst({ where: { id: dto.employeeId, tenantId } });
+    if (!emp) throw new NotFoundException('Employee not found');
+    return this.prisma.adhocPayout.create({
+      data: {
+        tenantId,
+        employeeId: emp.id,
+        type: dto.type || 'Bonus',
+        title: dto.title,
+        amount: Number(dto.amount),
+        month: dto.month || 'July 2026',
+        status: 'Pending',
+      },
+      include: {
+        employee: { select: { id: true, employeeId: true, firstName: true, lastName: true, status: true } },
+      },
+    });
+  }
+
+  async deleteAdhocPayout(tenantId: string, id: string) {
+    const payout = await this.prisma.adhocPayout.findFirst({ where: { id, tenantId } });
+    if (!payout) throw new NotFoundException('Ad-hoc payout not found');
+    if (payout.status === 'Included') {
+      throw new BadRequestException('Cannot delete a payout already disbursed in payroll');
+    }
+    return this.prisma.adhocPayout.delete({ where: { id } });
   }
 
   // ─── 8. Assets ────────────────────────────────────────────────────────────
@@ -1508,7 +1926,7 @@ export class CompanyService {
         punctualityRate: 0,
       };
     }
-    const totalEmployees = await this.prisma.employee.count({ where: { tenantId } });
+    const totalEmployees = await this.prisma.employee.count({ where: { tenantId, status: 'Active' } });
 
     const records = await (this.prisma.attendance as any).findMany({
       where: { tenantId, date: targetDate },
@@ -2425,6 +2843,660 @@ export class CompanyService {
   async deleteApprovalWorkflow(tenantId: string, id: string) {
     await this.ensureInTenant(this.prisma.approvalWorkflow, id, tenantId, 'ApprovalWorkflow');
     return this.prisma.approvalWorkflow.delete({ where: { id } });
+  }
+
+  // ─── 20. Statutory / Bank PII (AES-256-GCM Encrypted) ──────────────────────
+  async updateEmployeeStatutory(
+    tenantId: string,
+    id: string,
+    actorUserId: string,
+    dto: {
+      pan?: string;
+      uan?: string;
+      aadhaarLast4?: string;
+      bankAccountNumber?: string;
+      ifscCode?: string;
+      bankName?: string;
+      probationEndDate?: string;
+      contractEndDate?: string;
+      visaExpiryDate?: string;
+    },
+  ) {
+    await this.ensureInTenant(this.prisma.employee, id, tenantId, 'Employee');
+
+    const updateData: any = {};
+
+    if (dto.pan !== undefined && dto.pan.trim() !== '') {
+      const pan = dto.pan.trim().toUpperCase();
+      if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) {
+        throw new BadRequestException('Invalid India PAN format (expected e.g. ABCDE1234F).');
+      }
+      updateData.panEncrypted = JSON.stringify(this.encryptionService.encrypt(pan));
+      updateData.panMasked = `${pan.slice(0, 2)}*****${pan.slice(-2)}`;
+    }
+
+    if (dto.uan !== undefined && dto.uan.trim() !== '') {
+      const uan = dto.uan.trim();
+      if (!/^\d{12}$/.test(uan)) {
+        throw new BadRequestException('Invalid UAN format (expected 12 digits).');
+      }
+      updateData.uan = uan;
+    }
+
+    if (dto.aadhaarLast4 !== undefined && dto.aadhaarLast4.trim() !== '') {
+      const a4 = dto.aadhaarLast4.trim();
+      if (!/^\d{4}$/.test(a4)) {
+        throw new BadRequestException('Aadhaar Last 4 must be exactly 4 digits.');
+      }
+      updateData.aadhaarLast4 = a4;
+    }
+
+    if (dto.bankAccountNumber !== undefined && dto.bankAccountNumber.trim() !== '') {
+      const acct = dto.bankAccountNumber.trim();
+      if (!/^\d{9,18}$/.test(acct)) {
+        throw new BadRequestException('Invalid Bank Account Number (expected 9–18 digits).');
+      }
+      updateData.bankAccountEncrypted = JSON.stringify(this.encryptionService.encrypt(acct));
+      updateData.bankAccountMasked = `******${acct.slice(-4)}`;
+    }
+
+    if (dto.ifscCode !== undefined && dto.ifscCode.trim() !== '') {
+      const ifsc = dto.ifscCode.trim().toUpperCase();
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
+        throw new BadRequestException('Invalid IFSC code format (expected e.g. HDFC0001234).');
+      }
+      updateData.ifscCode = ifsc;
+    }
+
+    if (dto.bankName !== undefined) updateData.bankName = dto.bankName.trim();
+    if (dto.probationEndDate !== undefined) {
+      updateData.probationEndDate = dto.probationEndDate ? new Date(dto.probationEndDate) : null;
+    }
+    if (dto.contractEndDate !== undefined) {
+      updateData.contractEndDate = dto.contractEndDate ? new Date(dto.contractEndDate) : null;
+    }
+    if (dto.visaExpiryDate !== undefined) {
+      updateData.visaExpiryDate = dto.visaExpiryDate ? new Date(dto.visaExpiryDate) : null;
+    }
+
+    const updated = await this.prisma.employee.update({
+      where: { id },
+      data: updateData,
+      select: {
+        id: true,
+        panMasked: true,
+        uan: true,
+        aadhaarLast4: true,
+        bankAccountMasked: true,
+        ifscCode: true,
+        bankName: true,
+        probationEndDate: true,
+        contractEndDate: true,
+        visaExpiryDate: true,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: actorUserId,
+        action: 'EMPLOYEE_STATUTORY_UPDATED',
+        resource: 'Employee',
+        resourceId: id,
+        newValues: { fieldsUpdated: Object.keys(updateData) },
+        correlationId: `stat-${Date.now()}`,
+      },
+    }).catch(() => {});
+
+    return updated;
+  }
+
+  async revealEmployeeStatutory(tenantId: string, id: string, actorUserId: string) {
+    const emp: any = await this.ensureInTenant(this.prisma.employee, id, tenantId, 'Employee');
+
+    const safeDecrypt = (raw?: string | null) => {
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        return this.encryptionService.decrypt(parsed.cipherText, parsed.iv, parsed.tag);
+      } catch {
+        return null;
+      }
+    };
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: actorUserId,
+        action: 'EMPLOYEE_PII_REVEAL',
+        resource: 'Employee',
+        resourceId: id,
+        newValues: { employeeCode: emp.employeeId },
+        correlationId: `pii-${Date.now()}`,
+      },
+    }).catch(() => {});
+
+    return {
+      pan: safeDecrypt(emp.panEncrypted),
+      bankAccountNumber: safeDecrypt(emp.bankAccountEncrypted),
+      uan: emp.uan || null,
+      aadhaarLast4: emp.aadhaarLast4 || null,
+      ifscCode: emp.ifscCode || null,
+      bankName: emp.bankName || null,
+    };
+  }
+
+  // ─── 21. Bulk Employee CSV Import ──────────────────────────────────────────
+  async bulkImportEmployees(
+    tenantId: string,
+    rows: Array<{
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      phone?: string;
+      salary?: number | string;
+      departmentName?: string;
+      designationTitle?: string;
+      pan?: string;
+      uan?: string;
+      ifscCode?: string;
+    }>,
+    dryRun = false,
+  ) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new BadRequestException('No employee rows provided for import.');
+    }
+
+    const [departments, designations, existingUsers] = await Promise.all([
+      this.prisma.department.findMany({ where: { tenantId } }),
+      this.prisma.designation.findMany({ where: { tenantId } }),
+      this.prisma.user.findMany({ where: { tenantId }, select: { email: true } }),
+    ]);
+
+    const deptMap = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]));
+    const desigMap = new Map(designations.map((d) => [d.title.toLowerCase(), d.id]));
+    const existingEmails = new Set(existingUsers.map((u) => u.email.toLowerCase()));
+
+    const errors: Array<{ row: number; email: string; reason: string }> = [];
+    const validRows: any[] = [];
+
+    rows.forEach((row, idx) => {
+      const rowNum = idx + 1;
+      const email = (row.email || '').trim().toLowerCase();
+      const firstName = (row.firstName || '').trim();
+      const lastName = (row.lastName || '').trim();
+
+      if (!firstName || !lastName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errors.push({ row: rowNum, email: email || '(missing)', reason: 'Missing or invalid firstName, lastName, or email' });
+        return;
+      }
+      if (existingEmails.has(email)) {
+        errors.push({ row: rowNum, email, reason: 'Email already exists in tenant' });
+        return;
+      }
+      if (row.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(row.pan.trim().toUpperCase())) {
+        errors.push({ row: rowNum, email, reason: 'Invalid PAN format' });
+        return;
+      }
+      if (row.uan && !/^\d{12}$/.test(row.uan.trim())) {
+        errors.push({ row: rowNum, email, reason: 'Invalid UAN (expected 12 digits)' });
+        return;
+      }
+      if (row.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(row.ifscCode.trim().toUpperCase())) {
+        errors.push({ row: rowNum, email, reason: 'Invalid IFSC code' });
+        return;
+      }
+
+      existingEmails.add(email);
+      validRows.push({
+        firstName,
+        lastName,
+        email,
+        phone: row.phone?.trim() || null,
+        salary: row.salary ? Number(row.salary) || 0 : 0,
+        departmentId: row.departmentName ? deptMap.get(row.departmentName.trim().toLowerCase()) : undefined,
+        designationId: row.designationTitle ? desigMap.get(row.designationTitle.trim().toLowerCase()) : undefined,
+        pan: row.pan?.trim().toUpperCase(),
+        uan: row.uan?.trim(),
+        ifscCode: row.ifscCode?.trim().toUpperCase(),
+      });
+    });
+
+    if (dryRun) {
+      return {
+        dryRun: true,
+        totalRows: rows.length,
+        validCount: validRows.length,
+        errorCount: errors.length,
+        errors,
+      };
+    }
+
+    let createdCount = 0;
+    for (const vr of validRows) {
+      const created = await this.createEmployee(tenantId, vr);
+      if (vr.pan || vr.uan || vr.ifscCode) {
+        await this.updateEmployeeStatutory(tenantId, created.id, created.userId || tenantId, {
+          pan: vr.pan,
+          uan: vr.uan,
+          ifscCode: vr.ifscCode,
+        });
+      }
+      createdCount++;
+    }
+
+    return {
+      dryRun: false,
+      totalRows: rows.length,
+      createdCount,
+      skippedCount: errors.length,
+      errors,
+    };
+  }
+
+  // ─── 22. Expiry Alerts (Docs, Probation, Contract, Visa) ───────────────────
+  async getExpiryAlerts(tenantIdInput: string, days = 30) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+
+    const now = new Date();
+    const cutoff = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+
+    const [docs, emps] = await Promise.all([
+      this.prisma.employeeDocument.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          expiresAt: { not: null, lte: cutoff },
+        },
+        include: { employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } },
+        orderBy: { expiresAt: 'asc' },
+        take: 50,
+      }),
+      this.prisma.employee.findMany({
+        where: {
+          tenantId,
+          status: { in: ['Active', 'OnLeave'] },
+          OR: [
+            { probationEndDate: { not: null, lte: cutoff } },
+            { contractEndDate: { not: null, lte: cutoff } },
+            { visaExpiryDate: { not: null, lte: cutoff } },
+          ],
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          employeeId: true,
+          probationEndDate: true,
+          contractEndDate: true,
+          visaExpiryDate: true,
+        },
+        take: 50,
+      }),
+    ]);
+
+    const alerts: any[] = [];
+    for (const d of docs) {
+      alerts.push({
+        id: `doc-${d.id}`,
+        type: 'Document',
+        title: `${d.title} (${d.category})`,
+        employeeName: `${d.employee.firstName} ${d.employee.lastName}`,
+        employeeId: d.employeeId,
+        expiryDate: d.expiresAt,
+        isExpired: d.expiresAt ? new Date(d.expiresAt) < now : false,
+      });
+    }
+    for (const e of emps) {
+      const checks: Array<{ label: string; date: Date | null }> = [
+        { label: 'Probation End', date: e.probationEndDate },
+        { label: 'Contract Expiry', date: e.contractEndDate },
+        { label: 'Visa / Work Permit Expiry', date: e.visaExpiryDate },
+      ];
+      for (const c of checks) {
+        if (c.date && c.date <= cutoff) {
+          alerts.push({
+            id: `emp-${e.id}-${c.label}`,
+            type: c.label,
+            title: `${c.label} — ${e.firstName} ${e.lastName}`,
+            employeeName: `${e.firstName} ${e.lastName}`,
+            employeeId: e.id,
+            expiryDate: c.date,
+            isExpired: c.date < now,
+          });
+        }
+      }
+    }
+
+    return alerts.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+  }
+
+  // ─── 23. Digital Offer / Appointment / Relieving Letters (PDF) ───────────────
+  async generateEmployeeLetter(
+    tenantId: string,
+    id: string,
+    actorUserId: string,
+    type: 'OFFER_LETTER' | 'APPOINTMENT_LETTER' | 'RELIEVING_LETTER',
+  ) {
+    const emp: any = await this.prisma.employee.findFirst({
+      where: { id, tenantId },
+      include: { department: true, designation: true },
+    });
+    if (!emp) {
+      throw new NotFoundException(`Employee with ID ${id} not found.`);
+    }
+
+    const branding = await this.getTenantBranding(tenantId);
+    const companyName = branding?.companyName || 'Rostryx Enterprise';
+    const currency = branding?.currencySymbol || '$';
+    const fullName = `${emp.firstName} ${emp.lastName}`;
+    const titleMap: Record<string, string> = {
+      OFFER_LETTER: 'OFFICIAL OFFER OF EMPLOYMENT',
+      APPOINTMENT_LETTER: 'LETTER OF APPOINTMENT',
+      RELIEVING_LETTER: 'EXPERIENCE & RELIEVING LETTER',
+    };
+    const letterTitle = titleMap[type] || 'OFFICIAL HR LETTER';
+    const today = new Date().toISOString().split('T')[0];
+
+    const lines: string[] = [
+      `Organization: ${companyName}`,
+      `Date: ${today}`,
+      `Employee: ${fullName} (${emp.employeeId})`,
+      `Department: ${emp.department?.name || 'General'} | Designation: ${emp.designation?.title || 'Specialist'}`,
+      '----------------------------------------------------------------------',
+    ];
+
+    if (type === 'OFFER_LETTER') {
+      lines.push(
+        `Dear ${emp.firstName},`,
+        `We are pleased to offer you the position of ${emp.designation?.title || 'Specialist'} at ${companyName}.`,
+        `Annual Compensation (CTC): ${currency}${(emp.salary || 0).toLocaleString()}`,
+        `Joining Date: ${new Date(emp.joiningDate).toISOString().split('T')[0]}`,
+      );
+    } else if (type === 'APPOINTMENT_LETTER') {
+      lines.push(
+        `Dear ${emp.firstName},`,
+        `This confirms your formal appointment as ${emp.designation?.title || 'Specialist'} in ${emp.department?.name || 'General'}.`,
+        `Effective Joining Date: ${new Date(emp.joiningDate).toISOString().split('T')[0]}`,
+        `You are governed by the employment policies and NDA of ${companyName}.`,
+      );
+    } else {
+      lines.push(
+        `To Whom It May Concern,`,
+        `This certifies that ${fullName} (${emp.employeeId}) was employed with ${companyName}`,
+        `from ${new Date(emp.joiningDate).toISOString().split('T')[0]} to ${emp.lastWorkingDay ? new Date(emp.lastWorkingDay).toISOString().split('T')[0] : today}.`,
+        `They have been relieved of their duties in good standing.`,
+      );
+    }
+    lines.push('----------------------------------------------------------------------', `Authorized Signatory, ${companyName}`);
+
+    const pdfBuffer = buildSimplePdfBuffer(letterTitle, lines);
+    const fileName = `${type.toLowerCase()}_${emp.employeeId}_${Date.now()}.pdf`;
+    const storagePath = `tenants/${tenantId}/employee-documents/${emp.id}/${fileName}`;
+    await this.storageProvider.uploadFile(pdfBuffer, storagePath, 'application/pdf');
+    const fileUrl = normalizeFileUrl(await this.storageProvider.getPresignedUrl(storagePath));
+
+    const doc = await this.prisma.employeeDocument.create({
+      data: {
+        tenantId,
+        employeeId: emp.id,
+        title: `${titleMap[type]} - ${fullName}`,
+        category: type === 'RELIEVING_LETTER' ? 'EXIT' : 'ONBOARDING',
+        subCategory: type,
+        fileUrl,
+        fileName,
+        fileSize: `${Math.max(1, Math.round(pdfBuffer.length / 1024))} KB`,
+        mimeType: 'application/pdf',
+        confidentialityLevel: 'EMPLOYEE_VISIBLE',
+        verificationStatus: 'VERIFIED',
+        acknowledgmentStatus: 'PENDING_ACK',
+        issuedAt: new Date(),
+        uploadedById: actorUserId,
+      },
+    });
+
+    return doc;
+  }
+
+  // ─── 24. Full & Final (F&F) Exit Clearance Tracker ─────────────────────────
+  async getExitClearances(tenantId: string, employeeId: string) {
+    await this.ensureInTenant(this.prisma.employee, employeeId, tenantId, 'Employee');
+    return this.prisma.exitClearance.findMany({
+      where: { tenantId, employeeId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async createExitClearance(
+    tenantId: string,
+    employeeId: string,
+    dto: { department?: string; remarks?: string },
+  ) {
+    await this.ensureInTenant(this.prisma.employee, employeeId, tenantId, 'Employee');
+    return this.prisma.exitClearance.create({
+      data: {
+        tenantId,
+        employeeId,
+        department: dto.department || 'IT',
+        remarks: dto.remarks || null,
+        status: 'Pending',
+      },
+    });
+  }
+
+  async updateExitClearance(
+    tenantId: string,
+    clearanceId: string,
+    actorUserId: string,
+    dto: { status?: string; remarks?: string },
+  ) {
+    await this.ensureInTenant(this.prisma.exitClearance, clearanceId, tenantId, 'ExitClearance');
+    return this.prisma.exitClearance.update({
+      where: { id: clearanceId },
+      data: {
+        ...(dto.status ? { status: dto.status } : {}),
+        ...(dto.remarks !== undefined ? { remarks: dto.remarks } : {}),
+        ...(dto.status === 'Cleared' ? { clearedById: actorUserId, clearedAt: new Date() } : {}),
+      },
+    });
+  }
+
+  // ─── 25. Biometric / IoT Device Sync ───────────────────────────────────────
+  async getBiometricDevices(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+    return this.prisma.biometricDevice.findMany({
+      where: { tenantId },
+      select: {
+        id: true,
+        name: true,
+        serialNumber: true,
+        apiKeyMask: true,
+        branchId: true,
+        branch: { select: { id: true, name: true } },
+        lastSyncAt: true,
+        isActive: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createBiometricDevice(tenantId: string, dto: { name: string; serialNumber: string; branchId?: string }) {
+    const rawKey = `rtx_bio_${crypto.randomBytes(20).toString('hex')}`;
+    const apiKeyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
+    const apiKeyMask = `rtx_bio_****${rawKey.slice(-4)}`;
+
+    const device = await this.prisma.biometricDevice.create({
+      data: {
+        tenantId,
+        branchId: isUuid(dto.branchId) ? dto.branchId : null,
+        name: dto.name,
+        serialNumber: dto.serialNumber,
+        apiKeyHash,
+        apiKeyMask,
+        isActive: true,
+      },
+    });
+
+    return {
+      id: device.id,
+      name: device.name,
+      serialNumber: device.serialNumber,
+      apiKeyMask: device.apiKeyMask,
+      rawApiKey: rawKey,
+      createdAt: device.createdAt,
+    };
+  }
+
+  async deleteBiometricDevice(tenantId: string, id: string) {
+    await this.ensureInTenant(this.prisma.biometricDevice, id, tenantId, 'BiometricDevice');
+    return this.prisma.biometricDevice.delete({ where: { id } });
+  }
+
+  async ingestBiometricPunch(
+    deviceKey: string,
+    dto: { employeeCode: string; punchTimeIso?: string; direction?: 'IN' | 'OUT' },
+  ) {
+    if (!deviceKey) {
+      throw new BadRequestException('x-device-key header is required.');
+    }
+    const keyHash = crypto.createHash('sha256').update(deviceKey.trim()).digest('hex');
+    const device = await this.prisma.biometricDevice.findFirst({
+      where: { apiKeyHash: keyHash, isActive: true },
+    });
+    if (!device) {
+      throw new NotFoundException('Invalid or inactive biometric device key.');
+    }
+
+    const emp = await this.prisma.employee.findFirst({
+      where: { tenantId: device.tenantId, employeeId: dto.employeeCode, status: { in: ['Active', 'OnLeave'] } },
+    });
+    if (!emp) {
+      throw new NotFoundException(`Active employee ${dto.employeeCode} not found for this tenant.`);
+    }
+
+    const punchDate = dto.punchTimeIso ? new Date(dto.punchTimeIso) : new Date();
+    const dateStr = punchDate.toISOString().split('T')[0];
+    const timeStr = punchDate.toTimeString().slice(0, 5);
+    const punchIso = punchDate.toISOString();
+
+    let attendance: any = await this.prisma.attendance.findFirst({
+      where: { tenantId: device.tenantId, employeeId: emp.id, date: dateStr },
+    });
+
+    if (!attendance) {
+      attendance = await this.prisma.attendance.create({
+        data: {
+          tenantId: device.tenantId,
+          employeeId: emp.id,
+          date: dateStr,
+          checkIn: timeStr,
+          status: 'Present',
+          currentStatus: dto.direction === 'OUT' ? 'CLOCKED_OUT' : 'CLOCKED_IN',
+          geoStatus: 'BIOMETRIC_DEVICE',
+          sessions: [{ id: `bio-${punchDate.getTime()}`, checkIn: timeStr, checkInIso: punchIso, checkOut: null, durationMinutes: 0 }],
+        },
+      });
+    } else {
+      const sessions: any[] = Array.isArray(attendance.sessions) ? attendance.sessions : [];
+      const duplicate = sessions.some((s) => s.checkInIso === punchIso || s.checkOutIso === punchIso);
+      if (!duplicate) {
+        if (dto.direction === 'OUT' || attendance.currentStatus === 'CLOCKED_IN') {
+          const updatedSessions = sessions.map((s, idx) =>
+            idx === sessions.length - 1 && !s.checkOut
+              ? { ...s, checkOut: timeStr, checkOutIso: punchIso }
+              : s,
+          );
+          attendance = await this.prisma.attendance.update({
+            where: { id: attendance.id },
+            data: { checkOut: timeStr, currentStatus: 'CLOCKED_OUT', sessions: updatedSessions },
+          });
+        } else {
+          const updatedSessions = [...sessions, { id: `bio-${punchDate.getTime()}`, checkIn: timeStr, checkInIso: punchIso, checkOut: null, durationMinutes: 0 }];
+          attendance = await this.prisma.attendance.update({
+            where: { id: attendance.id },
+            data: { checkIn: attendance.checkIn || timeStr, currentStatus: 'CLOCKED_IN', sessions: updatedSessions },
+          });
+        }
+      }
+    }
+
+    await this.prisma.biometricDevice.update({
+      where: { id: device.id },
+      data: { lastSyncAt: new Date() },
+    });
+
+    return { success: true, device: device.name, employeeCode: emp.employeeId, attendanceId: attendance.id };
+  }
+
+  // ─── 26. Regularization Requests (HR Approval) ─────────────────────────────
+  async getRegularizationRequests(tenantIdInput: string) {
+    const tenantId = await this.getValidTenantId(tenantIdInput);
+    if (!tenantId) return [];
+    return this.prisma.regularizationRequest.findMany({
+      where: { tenantId },
+      include: {
+        employee: {
+          select: { id: true, firstName: true, lastName: true, employeeId: true, department: { select: { name: true } } },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async reviewRegularizationRequest(
+    tenantId: string,
+    requestId: string,
+    actorUserId: string,
+    status: 'Approved' | 'Rejected',
+  ) {
+    const reqRecord: any = await this.ensureInTenant(
+      this.prisma.regularizationRequest,
+      requestId,
+      tenantId,
+      'RegularizationRequest',
+    );
+
+    const updated = await this.prisma.regularizationRequest.update({
+      where: { id: requestId },
+      data: { status, reviewedById: actorUserId, reviewedAt: new Date() },
+    });
+
+    if (status === 'Approved') {
+      const existingAtt = reqRecord.attendanceId
+        ? await this.prisma.attendance.findFirst({ where: { id: reqRecord.attendanceId, tenantId } })
+        : await this.prisma.attendance.findFirst({ where: { tenantId, employeeId: reqRecord.employeeId, date: reqRecord.date } });
+
+      if (existingAtt) {
+        await this.prisma.attendance.update({
+          where: { id: existingAtt.id },
+          data: {
+            regularized: true,
+            status: 'Present',
+            ...(reqRecord.requestedCheckIn ? { checkIn: reqRecord.requestedCheckIn } : {}),
+            ...(reqRecord.requestedCheckOut ? { checkOut: reqRecord.requestedCheckOut } : {}),
+          },
+        });
+      } else {
+        await this.prisma.attendance.create({
+          data: {
+            tenantId,
+            employeeId: reqRecord.employeeId,
+            date: reqRecord.date,
+            checkIn: reqRecord.requestedCheckIn || '09:00',
+            checkOut: reqRecord.requestedCheckOut || '18:00',
+            status: 'Present',
+            currentStatus: 'CLOCKED_OUT',
+            regularized: true,
+          },
+        });
+      }
+    }
+
+    return updated;
   }
 }
 

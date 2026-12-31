@@ -18,7 +18,8 @@ const PUBLIC_PATHS = [
   '/unauthorized',
 ];
 
-const checkIsPublicPath = (pathname: string) => PUBLIC_PATHS.includes(pathname);
+const checkIsPublicPath = (pathname: string) =>
+  PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/bgv');
 
 /**
  * 1. AuthGuard: Enforces authentication.
@@ -56,6 +57,7 @@ export function AuthGuard({ children }: GuardProps) {
   // Listen to global logout and forbidden security events
   useEffect(() => {
     const handleLogoutEvent = () => {
+      if (pathname.startsWith('/bgv')) return;
       logout();
       if (pathname.startsWith('/company')) {
         router.push('/admin/login');

@@ -12,6 +12,7 @@ import { Calendar, Plus, Trash2, CalendarDays, CheckCircle, Sparkles, X } from '
 export default function HolidaysPage() {
   const addToast = useNotificationStore((state) => state.addToast);
   const [holidays, setHolidays] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -19,12 +20,17 @@ export default function HolidaysPage() {
     title: '',
     date: '',
     isMandatory: true,
+    branchId: '',
   });
 
   const fetchHolidays = async () => {
     try {
-      const data = await CompanyApiService.getHolidays();
+      const [data, brs] = await Promise.all([
+        CompanyApiService.getHolidays(),
+        CompanyApiService.getBranches().catch(() => []),
+      ]);
       setHolidays(data);
+      setBranches(Array.isArray(brs) ? brs : []);
     } catch (e) {
       console.error(e);
     }
@@ -40,10 +46,13 @@ export default function HolidaysPage() {
 
     setIsSaving(true);
     try {
-      await CompanyApiService.createHoliday(formData);
+      await CompanyApiService.createHoliday({
+        ...formData,
+        branchId: formData.branchId || undefined,
+      } as any);
       addToast({ type: 'success', title: 'Holiday Added', message: `${formData.title} has been added to the calendar.` });
       setIsModalOpen(false);
-      setFormData({ title: '', date: '', isMandatory: true });
+      setFormData({ title: '', date: '', isMandatory: true, branchId: '' });
       fetchHolidays();
     } catch (err: any) {
       addToast({ type: 'error', title: 'Action Failed', message: err.message });
@@ -145,6 +154,22 @@ export default function HolidaysPage() {
                   required
                 />
               </div>
+
+              {branches.length > 0 && (
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground">Branch (Optional)</label>
+                  <select
+                    value={formData.branchId}
+                    onChange={(e) => setFormData({ ...formData, branchId: e.target.value })}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground"
+                  >
+                    <option value="">All Branches (Company-wide)</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name} ({b.city})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 pt-2">
                 <input

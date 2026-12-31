@@ -199,6 +199,10 @@ export default function EmployeeDetailsPage() {
   const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
   const [currencySymbol, setCurrencySymbol] = useState('$');
   const [dossierDocs, setDossierDocs] = useState<any[]>([]);
+  const [exitClearances, setExitClearances] = useState<any[]>([]);
+  const [revealedPii, setRevealedPii] = useState<any>(null);
+  const [statForm, setStatForm] = useState({ pan: '', uan: '', aadhaarLast4: '', bankAccountNumber: '', ifscCode: '', bankName: '' });
+  const [isSavingStat, setIsSavingStat] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Tab State: Overview, Permissions, Assets, Documents
@@ -307,7 +311,7 @@ export default function EmployeeDetailsPage() {
   async function loadEmployeeData() {
     setIsLoading(true);
     try {
-      const [empData, deptList, desigList, branchList, empList, branding, dossier] = await Promise.all([
+      const [empData, deptList, desigList, branchList, empList, branding, dossier, clearances] = await Promise.all([
         CompanyApiService.getEmployeeById(id),
         CompanyApiService.getDepartments(),
         CompanyApiService.getDesignations(),
@@ -315,10 +319,20 @@ export default function EmployeeDetailsPage() {
         CompanyApiService.getEmployees(),
         CompanyApiService.getTenantBranding(),
         EmployeeDocumentApiService.getEmployeeDossier(id).catch(() => ({ documents: [] })),
+        CompanyApiService.getExitClearances(id).catch(() => []),
       ]);
 
       setEmployee(empData);
       setDossierDocs(dossier?.documents || []);
+      setExitClearances(clearances || []);
+      setStatForm({
+        pan: '',
+        uan: (empData as any)?.uan || '',
+        aadhaarLast4: (empData as any)?.aadhaarLast4 || '',
+        bankAccountNumber: '',
+        ifscCode: (empData as any)?.ifscCode || '',
+        bankName: (empData as any)?.bankName || '',
+      });
       setDepartments(deptList);
       setDesignations(desigList);
       setBranches(branchList);
@@ -804,6 +818,131 @@ export default function EmployeeDetailsPage() {
               <p className="text-[10px] text-muted-foreground">Monthly Pay Cycle: 30th of every month</p>
             </div>
           </div>
+
+          {/* Statutory & Bank PII (Encrypted at Rest) */}
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-xs lg:col-span-2">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2 font-bold text-sm text-foreground">
+                <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                <h3>Statutory &amp; Bank Details (AES-256 Encrypted)</h3>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-xs font-bold"
+                onClick={async () => {
+                  try {
+                    const res = await CompanyApiService.revealEmployeeStatutory(employee.id);
+                    setRevealedPii(res);
+                    addToast({ type: 'info', title: 'PII Revealed (Audited)', message: 'Decrypted statutory & bank details logged to Audit Trail.' });
+                  } catch (err: any) {
+                    addToast({ type: 'error', title: 'Reveal Failed', message: err?.message || 'Unable to reveal PII' });
+                  }
+                }}
+              >
+                Reveal Encrypted PII
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              <div>
+                <p className="text-[10px] text-muted-foreground font-bold uppercase">PAN</p>
+                <p className="font-mono font-bold">{revealedPii?.pan || (employee as any).panMasked || 'Not set'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground font-bold uppercase">Bank Account</p>
+                <p className="font-mono font-bold">{revealedPii?.bankAccountNumber || (employee as any).bankAccountMasked || 'Not set'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground font-bold uppercase">IFSC / Bank</p>
+                <p className="font-mono font-bold">{(employee as any).ifscCode || '—'} {(employee as any).bankName ? `(${(employee as any).bankName})` : ''}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground font-bold uppercase">UAN</p>
+                <p className="font-mono font-bold">{(employee as any).uan || 'Not set'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground font-bold uppercase">Aadhaar Last 4</p>
+                <p className="font-mono font-bold">{(employee as any).aadhaarLast4 ? `****-****-${(employee as any).aadhaarLast4}` : 'Not set'}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-border">
+              <Input placeholder="PAN (ABCDE1234F)" value={statForm.pan} onChange={(e) => setStatForm({ ...statForm, pan: e.target.value })} className="h-8 text-xs" />
+              <Input placeholder="UAN (12 digits)" value={statForm.uan} onChange={(e) => setStatForm({ ...statForm, uan: e.target.value })} className="h-8 text-xs" />
+              <Input placeholder="Aadhaar Last 4" value={statForm.aadhaarLast4} onChange={(e) => setStatForm({ ...statForm, aadhaarLast4: e.target.value })} className="h-8 text-xs" />
+              <Input placeholder="Bank Account No." value={statForm.bankAccountNumber} onChange={(e) => setStatForm({ ...statForm, bankAccountNumber: e.target.value })} className="h-8 text-xs" />
+              <Input placeholder="IFSC (HDFC0001234)" value={statForm.ifscCode} onChange={(e) => setStatForm({ ...statForm, ifscCode: e.target.value })} className="h-8 text-xs" />
+              <Input placeholder="Bank Name" value={statForm.bankName} onChange={(e) => setStatForm({ ...statForm, bankName: e.target.value })} className="h-8 text-xs" />
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                disabled={isSavingStat}
+                onClick={async () => {
+                  setIsSavingStat(true);
+                  try {
+                    await CompanyApiService.updateEmployeeStatutory(employee.id, statForm);
+                    addToast({ type: 'success', title: 'Statutory Saved', message: 'Encrypted PAN/bank details updated.' });
+                    loadEmployeeData();
+                  } catch (err: any) {
+                    addToast({ type: 'error', title: 'Validation Failed', message: err?.response?.data?.message || err?.message || 'Invalid statutory data' });
+                  } finally {
+                    setIsSavingStat(false);
+                  }
+                }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              >
+                {isSavingStat ? 'Encrypting & Saving...' : 'Save Statutory & Bank'}
+              </Button>
+            </div>
+          </div>
+
+          {/* F&F Exit Clearance Tracker */}
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-sm font-bold text-foreground">F&amp;F Exit Clearances</h3>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-xs font-bold"
+                onClick={async () => {
+                  for (const dept of ['IT', 'Finance', 'HR']) {
+                    await CompanyApiService.createExitClearance(employee.id, { department: dept });
+                  }
+                  setExitClearances(await CompanyApiService.getExitClearances(employee.id));
+                  addToast({ type: 'success', title: 'Clearance Initialized', message: 'Added IT, Finance, and HR clearance items.' });
+                }}
+              >
+                + Init Clearances
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {exitClearances.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No exit clearance items initiated.</p>
+              ) : (
+                exitClearances.map((c: any) => (
+                  <div key={c.id} className="p-2.5 rounded-xl bg-muted/40 border border-border flex items-center justify-between text-xs">
+                    <span className="font-bold">{c.department}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const next = c.status === 'Cleared' ? 'Pending' : 'Cleared';
+                        await CompanyApiService.updateExitClearance(c.id, { status: next });
+                        setExitClearances(await CompanyApiService.getExitClearances(employee.id));
+                      }}
+                      className={`px-2 py-0.5 rounded font-bold text-[10px] cursor-pointer ${
+                        c.status === 'Cleared' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
+                      }`}
+                    >
+                      {c.status}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1253,14 +1392,36 @@ export default function EmployeeDetailsPage() {
       {activeTab === 'documents' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <div className="bg-card border border-border rounded-3xl p-6 md:p-8 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
               <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                 <FileText className="h-5 w-5 text-indigo-500" />
-                Employment Documents & Identity Proofs
+                Employment Documents &amp; Identity Proofs
               </h3>
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
-                {dossierDocs.length} Document(s)
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['OFFER_LETTER', 'APPOINTMENT_LETTER', 'RELIEVING_LETTER'] as const).map((letterType) => (
+                  <Button
+                    key={letterType}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-[11px] font-bold"
+                    onClick={async () => {
+                      try {
+                        await CompanyApiService.generateEmployeeLetter(employee.id, letterType);
+                        addToast({ type: 'success', title: 'PDF Letter Generated', message: `${letterType.replace('_', ' ')} saved to dossier.` });
+                        loadEmployeeData();
+                      } catch (err: any) {
+                        addToast({ type: 'error', title: 'Generation Failed', message: err?.message || 'Could not generate PDF' });
+                      }
+                    }}
+                  >
+                    + {letterType.replace('_LETTER', '')} PDF
+                  </Button>
+                ))}
+                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
+                  {dossierDocs.length} Document(s)
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

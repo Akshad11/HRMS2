@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -530,6 +531,82 @@ export class CompanyController {
     return this.companyService.getPayrollRuns(tenantId);
   }
 
+  @Get('payroll/preview')
+  @Permissions('payroll.view_all', 'payroll.process', 'hr.manage')
+  async previewPayroll(
+    @CurrentUser() user: any,
+    @Query('month') month: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.previewPayroll(tenantId, month);
+  }
+
+  @Get('payroll/runs/:id/bank-advice')
+  @Permissions('payroll.view_all', 'payroll.process', 'hr.manage')
+  async getBankAdvice(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getBankAdvice(tenantId, id);
+  }
+
+  @Get('payroll/expenses')
+  @Permissions('payroll.view_all', 'payroll.process', 'hr.manage')
+  async getExpenseClaims(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getExpenseClaims(tenantId);
+  }
+
+  @Patch('payroll/expenses/:id')
+  @Permissions('payroll.process', 'hr.manage')
+  async reviewExpenseClaim(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body('status') status: 'Approved' | 'Rejected',
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.reviewExpenseClaim(tenantId, id, status);
+  }
+
+  @Get('payroll/adhoc')
+  @Permissions('payroll.view_all', 'payroll.process', 'hr.manage')
+  async getAdhocPayouts(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getAdhocPayouts(tenantId);
+  }
+
+  @Post('payroll/adhoc')
+  @Permissions('payroll.process', 'hr.manage')
+  async createAdhocPayout(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createAdhocPayout(tenantId, body);
+  }
+
+  @Delete('payroll/adhoc/:id')
+  @Permissions('payroll.process', 'hr.manage')
+  async deleteAdhocPayout(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.deleteAdhocPayout(tenantId, id);
+  }
+
   // ─── Assets ────────────────────────────────────────────────────────────────
   @Get('assets')
   async getAssets(
@@ -1048,6 +1125,164 @@ export class CompanyController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.companyService.deleteApprovalWorkflow(tenantId, id);
+  }
+
+  // ─── Statutory PII, Bulk Import, Expiry Alerts, Digital Letters & F&F ──────
+  @Post('employees/bulk-import')
+  @Permissions('employees.create', 'hr.manage')
+  async bulkImportEmployees(
+    @CurrentUser() user: any,
+    @Body() body: { rows: any[]; dryRun?: boolean },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.bulkImportEmployees(tenantId, body.rows, Boolean(body.dryRun));
+  }
+
+  @Put('employees/:id/statutory')
+  @Permissions('employees.edit', 'hr.manage')
+  async updateEmployeeStatutory(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateEmployeeStatutory(tenantId, id, user.id, body);
+  }
+
+  @Get('employees/:id/statutory/reveal')
+  @Permissions('employees.edit', 'hr.manage')
+  async revealEmployeeStatutory(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.revealEmployeeStatutory(tenantId, id, user.id);
+  }
+
+  @Get('alerts/expiries')
+  @Permissions('hr.manage', 'employees.view_all', 'documents.view')
+  async getExpiryAlerts(
+    @CurrentUser() user: any,
+    @Query('days') days?: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getExpiryAlerts(tenantId, days ? Number(days) : 30);
+  }
+
+  @Post('employees/:id/letters')
+  @Permissions('hr.manage', 'employees.edit', 'documents.upload')
+  async generateEmployeeLetter(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { type: 'OFFER_LETTER' | 'APPOINTMENT_LETTER' | 'RELIEVING_LETTER' },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.generateEmployeeLetter(tenantId, id, user.id, body.type);
+  }
+
+  @Get('employees/:id/exit-clearances')
+  @Permissions('hr.manage', 'employees.view_all')
+  async getExitClearances(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getExitClearances(tenantId, id);
+  }
+
+  @Post('employees/:id/exit-clearances')
+  @Permissions('hr.manage', 'employees.edit')
+  async createExitClearance(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { department?: string; remarks?: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createExitClearance(tenantId, id, body);
+  }
+
+  @Patch('exit-clearances/:clearanceId')
+  @Permissions('hr.manage', 'employees.edit')
+  async updateExitClearance(
+    @CurrentUser() user: any,
+    @Param('clearanceId') clearanceId: string,
+    @Body() body: { status?: string; remarks?: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.updateExitClearance(tenantId, clearanceId, user.id, body);
+  }
+
+  // ─── Biometric Devices & Punch Ingestion ───────────────────────────────────
+  @Get('biometric/devices')
+  @Permissions('attendance.configure', 'hr.manage')
+  async getBiometricDevices(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getBiometricDevices(tenantId);
+  }
+
+  @Post('biometric/devices')
+  @Permissions('attendance.configure', 'hr.manage')
+  async createBiometricDevice(
+    @CurrentUser() user: any,
+    @Body() body: { name: string; serialNumber: string; branchId?: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.createBiometricDevice(tenantId, body);
+  }
+
+  @Delete('biometric/devices/:id')
+  @Permissions('attendance.configure', 'hr.manage')
+  async deleteBiometricDevice(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.deleteBiometricDevice(tenantId, id);
+  }
+
+  @Public()
+  @Post('biometric/punch')
+  async ingestBiometricPunch(
+    @Headers('x-device-key') deviceKey: string,
+    @Body() body: { employeeCode: string; punchTimeIso?: string; direction?: 'IN' | 'OUT' },
+  ) {
+    return this.companyService.ingestBiometricPunch(deviceKey, body);
+  }
+
+  // ─── Regularization Requests ───────────────────────────────────────────────
+  @Get('attendance/regularizations')
+  @Permissions('attendance.view_all', 'attendance.approve', 'hr.manage')
+  async getRegularizationRequests(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.getRegularizationRequests(tenantId);
+  }
+
+  @Patch('attendance/regularizations/:id')
+  @Permissions('attendance.approve', 'attendance.configure', 'hr.manage')
+  async reviewRegularizationRequest(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { status: 'Approved' | 'Rejected' },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.companyService.reviewRegularizationRequest(tenantId, id, user.id, body.status);
   }
 }
 

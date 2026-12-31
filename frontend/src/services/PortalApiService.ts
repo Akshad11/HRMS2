@@ -106,8 +106,57 @@ export class PortalApiService {
     return response.data;
   }
 
-  static async clockIn(): Promise<any> {
-    const response = await apiClient.post('/portal/attendance/clock-in', this.getClientTimePayload());
+  static async clockIn(geo?: { latitude?: number; longitude?: number }): Promise<any> {
+    const payload = { ...this.getClientTimePayload(), ...(geo || {}) };
+    const response = await apiClient.post('/portal/attendance/clock-in', payload);
+    return response.data;
+  }
+
+  static async requestRegularization(dto: { date: string; checkIn?: string; checkOut?: string; reason: string }): Promise<any> {
+    const response = await apiClient.post('/portal/attendance/regularize', dto);
+    return response.data;
+  }
+
+  static async getMyRegularizations(): Promise<any[]> {
+    const response = await apiClient.get('/portal/attendance/regularizations');
+    return response.data;
+  }
+
+  // Phase 4: Employee Payslips, India Tax Declaration & Expense Reimbursements
+  static async getMyPayslips(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/payroll/payslips');
+    return response.data || [];
+  }
+
+  static async getMyTaxDeclaration(): Promise<any> {
+    const response = await apiClient.get('/portal/payroll/tax-declaration');
+    return response.data;
+  }
+
+  static async upsertMyTaxDeclaration(dto: {
+    regime: string;
+    section80C?: number;
+    section80D?: number;
+    hraExemption?: number;
+    otherDeductions?: number;
+  }): Promise<any> {
+    const response = await apiClient.put('/portal/payroll/tax-declaration', dto);
+    return response.data;
+  }
+
+  static async getMyExpenseClaims(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/portal/expenses');
+    return response.data || [];
+  }
+
+  static async createExpenseClaim(dto: {
+    category: string;
+    title: string;
+    amount: number;
+    expenseDate: string;
+    notes?: string;
+  }): Promise<any> {
+    const response = await apiClient.post('/portal/expenses', dto);
     return response.data;
   }
 

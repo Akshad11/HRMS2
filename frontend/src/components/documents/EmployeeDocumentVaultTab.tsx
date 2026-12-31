@@ -125,11 +125,32 @@ export function EmployeeDocumentVaultTab() {
   const addToast = useNotificationStore((state) => state.addToast);
   const { hasPermission } = usePermissions();
 
-  const canUpload = hasPermission('employee_docs.upload') || hasPermission('documents.upload');
-  const canVerify = hasPermission('employee_docs.verify') || hasPermission('admin.full_access');
-  const canDelete = hasPermission('employee_docs.delete') || hasPermission('documents.delete');
-  const canDownload = hasPermission('employee_docs.download') || hasPermission('documents.view');
-  const canViewConfidential = hasPermission('employee_docs.view_confidential') || hasPermission('admin.full_access');
+  const canUpload =
+    hasPermission('employee_docs.upload') ||
+    hasPermission('documents.upload') ||
+    hasPermission('hr.manage') ||
+    hasPermission('legal.manage') ||
+    hasPermission('legal.contracts');
+  const canVerify =
+    hasPermission('employee_docs.verify') ||
+    hasPermission('hr.manage') ||
+    hasPermission('legal.manage') ||
+    hasPermission('admin.full_access');
+  const canDelete =
+    hasPermission('employee_docs.delete') ||
+    hasPermission('documents.delete') ||
+    hasPermission('legal.manage');
+  const canDownload =
+    hasPermission('employee_docs.download') ||
+    hasPermission('documents.view') ||
+    hasPermission('hr.manage') ||
+    hasPermission('legal.manage') ||
+    hasPermission('legal.contracts');
+  const canViewConfidential =
+    hasPermission('employee_docs.view_confidential') ||
+    hasPermission('hr.manage') ||
+    hasPermission('legal.manage') ||
+    hasPermission('admin.full_access');
 
   const [documents, setDocuments] = useState<EmployeeDocumentItem[]>([]);
   const [stats, setStats] = useState<EmployeeDocumentStats>({
@@ -249,9 +270,17 @@ export function EmployeeDocumentVaultTab() {
         }
         await EmployeeDocumentApiService.createDocument(bodyFormData);
       } else {
+        if (!formData.fileUrl) {
+          addToast({
+            type: 'warning',
+            title: 'File Required',
+            message: 'Please attach a document file or provide a valid document URL.',
+          });
+          return;
+        }
         await EmployeeDocumentApiService.createDocument({
           ...formData,
-          fileUrl: formData.fileUrl || '/docs/sample_personnel_letter.pdf',
+          fileUrl: formData.fileUrl,
           fileName: formData.fileName || 'document.pdf',
           fileSize: formData.fileSize || '1.2 MB',
           mimeType: formData.mimeType || 'application/pdf',
@@ -339,8 +368,17 @@ export function EmployeeDocumentVaultTab() {
   const handleDownload = async (doc: EmployeeDocumentItem) => {
     try {
       const res = await EmployeeDocumentApiService.downloadDocument(doc.id);
-      window.open(resolveFileUrl(res.downloadUrl), '_blank');
-      addToast({ type: 'info', title: 'Download Started', message: `Exporting ${res.fileName}` });
+      const targetUrl = resolveFileUrl(res.downloadUrl);
+      if (/drive\.google\.com|docs\.google\.com/i.test(targetUrl)) {
+        addToast({
+          type: 'info',
+          title: 'External Google Link',
+          message: 'Opening external Google Drive/Form link. If access is denied, ask the employee to upload a native PDF/image copy directly to the Rostryx vault.',
+        });
+      } else {
+        addToast({ type: 'info', title: 'Download Started', message: `Exporting ${res.fileName}` });
+      }
+      window.open(targetUrl, '_blank');
     } catch (err: any) {
       addToast({ type: 'error', title: 'Download Error', message: err.message });
     }

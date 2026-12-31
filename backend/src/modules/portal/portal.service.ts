@@ -480,11 +480,37 @@ export class PortalService {
     });
   }
 
+  private haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const R = 6371000;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
   // ─── Attendance ──────────────────────────────────────────────────────────
-  async clockIn(userId: string, tenantId: string, body?: any) {
+  async clockIn(userId: string, tenantId: string, body?: any, ipAddress?: string) {
     const profile = await this.getProfile(userId, tenantId);
     const empId = profile.employee?.id;
     if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
+
+    const checkInLat = typeof body?.latitude === 'number' ? body.latitude : null;
+    const checkInLng = typeof body?.longitude === 'number' ? body.longitude : null;
+    let geoStatus = 'NO_GEOFENCE';
+
+    const branch: any = (profile.employee as any)?.branch;
+    if (branch?.latitude != null && branch?.longitude != null) {
+      if (checkInLat != null && checkInLng != null) {
+        const dist = this.haversineMeters(checkInLat, checkInLng, branch.latitude, branch.longitude);
+        const radius = branch.radiusMeters || 200;
+        geoStatus = dist <= radius ? 'INSIDE_GEOFENCE' : 'OUTSIDE_GEOFENCE';
+      } else {
+        geoStatus = 'LOCATION_UNAVAILABLE';
+      }
+    }
 
     const { now, todayStr, nowTime, nowIso } = this.resolveClientTime(body);
 
@@ -533,6 +559,9 @@ export class PortalService {
           currentStatus: 'CLOCKED_IN',
           status: 'Present',
           sessions: updatedSessions,
+          ...(checkInLat != null ? { checkInLat, checkInLng } : {}),
+          ...(ipAddress ? { checkInIp: ipAddress } : {}),
+          geoStatus,
         },
       });
     } else {
@@ -552,11 +581,53 @@ export class PortalService {
           breaks: [],
           totalWorkMinutes: 0,
           totalBreakMinutes: 0,
+          checkInLat,
+          checkInLng,
+          checkInIp: ipAddress || null,
+          geoStatus,
         },
       });
     }
 
     return attendance;
+  }
+
+  async requestRegularization(
+    userId: string,
+    tenantId: string,
+    dto: { date: string; attendanceId?: string; requestedCheckIn?: string; requestedCheckOut?: string; reason: string },
+  ) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
+    if (!dto.date || !dto.reason?.trim()) {
+      throw new BadRequestException('Date and reason are required for regularisation.');
+    }
+
+    const validTenantId = isUuid(tenantId) ? tenantId : profile.user.tenantId;
+    return this.db.regularizationRequest.create({
+      data: {
+        tenantId: validTenantId,
+        employeeId: empId,
+        attendanceId: isUuid(dto.attendanceId) ? dto.attendanceId : null,
+        date: dto.date,
+        requestedCheckIn: dto.requestedCheckIn || null,
+        requestedCheckOut: dto.requestedCheckOut || null,
+        reason: dto.reason.trim(),
+        status: 'Pending',
+      },
+    });
+  }
+
+  async getMyRegularizations(userId: string, tenantId: string) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) return [];
+    return this.db.regularizationRequest.findMany({
+      where: { employeeId: empId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
   }
 
   async clockOut(userId: string, tenantId: string, body?: any) {
@@ -1495,7 +1566,7 @@ export class PortalService {
 
     if (empId) {
       const directSubordinates = await this.db.employee.findMany({
-        where: { tenantId, managerId: empId },
+        where: { tenantId, managerId: empId, status: { in: ['Active', 'OnLeave'] } },
         include: {
           department: true,
           designation: true,
@@ -1511,7 +1582,11 @@ export class PortalService {
 
     if (isManagerOrAdmin) {
       const allSubordinates = await this.db.employee.findMany({
-        where: { tenantId, ...(empId ? { id: { not: empId } } : {}) },
+        where: {
+          tenantId,
+          status: { in: ['Active', 'OnLeave'] },
+          ...(empId ? { id: { not: empId } } : {}),
+        },
         include: {
           department: true,
           designation: true,
@@ -2431,6 +2506,110 @@ export class PortalService {
       subject: (tpl.subject || `Automated Notice: ${actionName}`).replace('{{workflow_action}}', actionName).replace('{{employee_name}}', details?.signature || 'Employee'),
       targetGroup: recipientsStr,
       templateId: tpl.id,
+    });
+  }
+
+  // ─── Payroll, India Tax Declaration & Expense Reimbursements ─────────────
+  async getMyPayslips(userId: string, tenantId: string) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) return [];
+
+    return this.db.payslip.findMany({
+      where: { tenantId, employeeId: empId },
+      orderBy: { createdAt: 'desc' },
+      take: 24,
+    });
+  }
+
+  async getMyTaxDeclaration(userId: string, tenantId: string) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) return null;
+
+    return this.db.taxDeclaration.upsert({
+      where: {
+        employeeId_financialYear: {
+          employeeId: empId,
+          financialYear: '2026-27',
+        },
+      },
+      update: {},
+      create: {
+        tenantId,
+        employeeId: empId,
+        financialYear: '2026-27',
+        regime: 'New Regime',
+      },
+    });
+  }
+
+  async upsertMyTaxDeclaration(userId: string, tenantId: string, dto: any) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
+
+    const regime = dto.regime === 'Old Regime' ? 'Old Regime' : 'New Regime';
+    return this.db.taxDeclaration.upsert({
+      where: {
+        employeeId_financialYear: {
+          employeeId: empId,
+          financialYear: dto.financialYear || '2026-27',
+        },
+      },
+      update: {
+        regime,
+        section80C: Math.max(0, Number(dto.section80C || 0)),
+        section80D: Math.max(0, Number(dto.section80D || 0)),
+        hraExemption: Math.max(0, Number(dto.hraExemption || 0)),
+        otherDeductions: Math.max(0, Number(dto.otherDeductions || 0)),
+        proofStatus: 'Declared',
+      },
+      create: {
+        tenantId,
+        employeeId: empId,
+        financialYear: dto.financialYear || '2026-27',
+        regime,
+        section80C: Math.max(0, Number(dto.section80C || 0)),
+        section80D: Math.max(0, Number(dto.section80D || 0)),
+        hraExemption: Math.max(0, Number(dto.hraExemption || 0)),
+        otherDeductions: Math.max(0, Number(dto.otherDeductions || 0)),
+        proofStatus: 'Declared',
+      },
+    });
+  }
+
+  async getMyExpenseClaims(userId: string, tenantId: string) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) return [];
+
+    return this.db.expenseClaim.findMany({
+      where: { tenantId, employeeId: empId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createExpenseClaim(userId: string, tenantId: string, dto: any) {
+    const profile = await this.getProfile(userId, tenantId);
+    const empId = profile.employee?.id;
+    if (!isUuid(empId)) throw new BadRequestException('No valid employee record is linked to this user account.');
+    if (!dto?.title || !dto?.amount || Number(dto.amount) <= 0) {
+      throw new BadRequestException('Valid expense title and positive amount are required.');
+    }
+
+    return this.db.expenseClaim.create({
+      data: {
+        tenantId,
+        employeeId: empId,
+        category: dto.category || 'Travel',
+        title: dto.title,
+        amount: Number(dto.amount),
+        expenseDate: dto.expenseDate || new Date().toISOString().split('T')[0],
+        receiptUrl: dto.receiptUrl || null,
+        notes: dto.notes || null,
+        status: 'Pending',
+      },
     });
   }
 }

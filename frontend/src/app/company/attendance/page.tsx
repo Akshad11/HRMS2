@@ -35,11 +35,15 @@ import {
 
 export default function AdminAttendancePage() {
   const addToast = useNotificationStore((state) => state.addToast);
-  const [activeTab, setActiveTab] = useState<'logs' | 'regularization' | 'manual' | 'analytics'>('logs');
+  const [activeTab, setActiveTab] = useState<'logs' | 'regularization' | 'manual' | 'analytics' | 'biometric'>('logs');
 
   // Data States
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [attendances, setAttendances] = useState<any[]>([]);
+  const [regularizations, setRegularizations] = useState<any[]>([]);
+  const [biometricDevices, setBiometricDevices] = useState<any[]>([]);
+  const [newDevice, setNewDevice] = useState({ name: '', serialNumber: '' });
+  const [createdDeviceKey, setCreatedDeviceKey] = useState<string | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -86,16 +90,20 @@ export default function AdminAttendancePage() {
   async function loadData() {
     setIsLoading(true);
     try {
-      const [attData, statsData, empList, deptList] = await Promise.all([
+      const [attData, statsData, empList, deptList, regList, devList] = await Promise.all([
         CompanyApiService.getAttendances(selectedDate),
         CompanyApiService.getAttendanceStats(selectedDate),
         CompanyApiService.getEmployees(),
         CompanyApiService.getDepartments(),
+        CompanyApiService.getRegularizationRequests().catch(() => []),
+        CompanyApiService.getBiometricDevices().catch(() => []),
       ]);
       setAttendances(attData);
       setStats(statsData);
       setEmployees(empList);
       setDepartments(deptList);
+      setRegularizations(Array.isArray(regList) ? regList : []);
+      setBiometricDevices(Array.isArray(devList) ? devList : []);
     } catch (err: any) {
       console.error(err);
       addToast({
@@ -371,7 +379,20 @@ export default function AdminAttendancePage() {
             }`}
           >
             <TrendingUp className="h-4 w-4" />
-            <span>Tab 4: Punctuality Analytics</span>
+            <span>Tab 4: Analytics</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('biometric')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all ${
+              activeTab === 'biometric'
+                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            }`}
+          >
+            <Clock className="h-4 w-4" />
+            <span>Tab 5: Biometric Devices</span>
           </button>
         </div>
 
@@ -613,6 +634,67 @@ export default function AdminAttendancePage() {
           <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div>
+                <h3 className="text-sm font-bold text-foreground">Employee Regularisation Requests</h3>
+                <p className="text-[11px] text-muted-foreground">Approve or reject employee-submitted attendance correction requests</p>
+              </div>
+              <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border-none font-mono">
+                {regularizations.filter((r) => r.status === 'Pending').length} Pending
+              </Badge>
+            </div>
+            <div className="grid grid-cols-1 gap-3 text-xs">
+              {regularizations.length === 0 ? (
+                <p className="p-4 text-center text-muted-foreground">No employee regularisation requests submitted.</p>
+              ) : (
+                regularizations.map((reg) => (
+                  <div key={reg.id} className="p-4 rounded-xl border border-border bg-accent/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <p className="font-bold text-foreground">
+                        {reg.employee ? `${reg.employee.firstName} ${reg.employee.lastName}` : 'Employee'}{' '}
+                        <span className="font-mono text-muted-foreground font-normal">({reg.employee?.employeeId})</span>
+                      </p>
+                      <p className="text-[11px] font-mono text-muted-foreground">Date: {reg.date} • Requested: {reg.checkIn || '--'} to {reg.checkOut || '--'}</p>
+                      <p className="text-xs text-foreground mt-1">{reg.reason}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {reg.status === 'Pending' ? (
+                        <>
+                          <Button
+                            size="sm"
+                            onClick={async () => {
+                              await CompanyApiService.reviewRegularizationRequest(reg.id, 'Approved');
+                              addToast({ type: 'success', title: 'Approved', message: 'Attendance regularised.' });
+                              loadData();
+                            }}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              await CompanyApiService.reviewRegularizationRequest(reg.id, 'Rejected');
+                              addToast({ type: 'info', title: 'Rejected', message: 'Request rejected.' });
+                              loadData();
+                            }}
+                            className="border-rose-500/40 text-rose-500 hover:bg-rose-500/10 font-bold h-8 text-xs gap-1"
+                          >
+                            <X className="h-3.5 w-3.5" /> Reject
+                          </Button>
+                        </>
+                      ) : (
+                        <Badge variant="outline">{reg.status}</Badge>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div>
                 <h3 className="text-sm font-bold text-foreground">Timesheet Regularization Approvals</h3>
                 <p className="text-[11px] text-muted-foreground">Review employee punches requiring attendance adjustment or manager override</p>
               </div>
@@ -795,6 +877,92 @@ export default function AdminAttendancePage() {
                 142.5 hrs
               </h3>
               <p className="text-[11px] text-muted-foreground">Total overtime logged across workforce</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: BIOMETRIC DEVICES */}
+      {activeTab === 'biometric' && (
+        <div className="space-y-6">
+          <div className="bg-card border border-border rounded-2xl p-6 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Biometric & RFID Attendance Terminals</h3>
+                <p className="text-[11px] text-muted-foreground">Register hardware devices to push punches via <code className="font-mono">POST /api/company/biometric/punch</code> with <code className="font-mono">x-device-key</code>.</p>
+              </div>
+            </div>
+
+            {createdDeviceKey && (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
+                <p className="font-bold text-emerald-600 dark:text-emerald-400">Device API Key Generated (copy now — shown once):</p>
+                <p className="font-mono font-bold text-foreground break-all">{createdDeviceKey}</p>
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newDevice.name || !newDevice.serialNumber) return;
+                try {
+                  const res = await CompanyApiService.createBiometricDevice(newDevice);
+                  setCreatedDeviceKey(res.apiKey || null);
+                  setNewDevice({ name: '', serialNumber: '' });
+                  addToast({ type: 'success', title: 'Device Registered', message: `${res.name} is ready for biometric sync.` });
+                  loadData();
+                } catch (err: any) {
+                  addToast({ type: 'error', title: 'Registration Failed', message: err.response?.data?.message || err.message });
+                }
+              }}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end text-xs"
+            >
+              <div className="space-y-1">
+                <label className="font-bold text-muted-foreground">Device Name</label>
+                <Input
+                  value={newDevice.name}
+                  onChange={(e) => setNewDevice({ ...newDevice, name: e.target.value })}
+                  placeholder="HQ Lobby ZKTeco"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-muted-foreground">Serial Number</label>
+                <Input
+                  value={newDevice.serialNumber}
+                  onChange={(e) => setNewDevice({ ...newDevice, serialNumber: e.target.value })}
+                  placeholder="SN-ZK-99201"
+                  required
+                />
+              </div>
+              <Button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold h-10">
+                <Plus className="h-4 w-4 mr-1.5" /> Register Device
+              </Button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+              {biometricDevices.map((dev) => (
+                <div key={dev.id} className="p-4 rounded-xl border border-border bg-accent/20 flex items-center justify-between gap-3 text-xs">
+                  <div>
+                    <p className="font-bold text-foreground">{dev.name}</p>
+                    <p className="font-mono text-[11px] text-muted-foreground">S/N: {dev.serialNumber} • Last Sync: {dev.lastSyncAt ? new Date(dev.lastSyncAt).toLocaleString() : 'Never'}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      await CompanyApiService.deleteBiometricDevice(dev.id);
+                      addToast({ type: 'info', title: 'Device Removed', message: `${dev.name} deleted.` });
+                      loadData();
+                    }}
+                    className="border-rose-500/40 text-rose-500 hover:bg-rose-500/10 h-8 text-xs"
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              {biometricDevices.length === 0 && (
+                <p className="text-xs text-muted-foreground col-span-full py-4 text-center">No biometric devices registered yet.</p>
+              )}
             </div>
           </div>
         </div>

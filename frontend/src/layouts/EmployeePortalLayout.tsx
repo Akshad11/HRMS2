@@ -9,6 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { checkPermission, checkAnyPermission } from '@/lib/permissions';
 import {
   LayoutDashboard,
+  Link2,
   User,
   Clock,
   Calendar,
@@ -97,6 +98,7 @@ const rawPortalNavGroups: PortalNavGroup[] = [
           { name: 'Checklists & Requirements', href: '/portal/hr/checklists', icon: ListTodo },
           { name: 'Time & Attendance', href: '/portal/hr/attendance', icon: Clock },
           { name: 'Leave & Quotas', href: '/portal/hr/leave', icon: Calendar },
+          { name: 'BGV Link Builder', href: '/portal/hr/bgv', icon: Link2 },
         ],
       },
       {

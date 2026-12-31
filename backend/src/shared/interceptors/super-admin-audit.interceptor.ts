@@ -16,11 +16,17 @@ export class SuperAdminAuditInterceptor implements NestInterceptor {
     const user = req?.user;
     const method = (req?.method || '').toUpperCase();
 
-    if (!user || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const url: string = req.originalUrl || req.url || '';
+    const isSensitiveRead =
+      method === 'GET' &&
+      ['/employees', '/payroll', '/audit-logs', '/employee-documents', '/files/download'].some((p) =>
+        url.includes(p),
+      );
+
+    if (!user || (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !isSensitiveRead)) {
       return next.handle();
     }
 
-    const url: string = req.originalUrl || req.url || '';
     if (url.includes('/system/audit-events') || url.includes('/auth/login') || url.includes('/auth/refresh')) {
       return next.handle();
     }

@@ -1,4 +1,4 @@
-import { Controller, Get, Delete, Query, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, ForbiddenException } from '@nestjs/common';
 import { AuditService } from './audit.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { RoleGuard } from '../../shared/guards/role.guard';
@@ -28,12 +28,5 @@ export class AuditController {
       throw new ForbiddenException('Only the primary root seed Super Admin can view all Super Admin activity logs.');
     }
     return this.auditService.findSuperAdminLogs(userId);
-  }
-
-  @Delete('purge')
-  @Roles('super_admin')
-  @Permissions('settings.update')
-  async purge() {
-    return this.auditService.purge();
   }
 }

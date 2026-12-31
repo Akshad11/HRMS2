@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Headers, Query, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Headers, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PortalService } from './portal.service';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { CurrentUser } from '../../shared/decorators/current-user.decorator';
@@ -227,10 +227,31 @@ export class PortalController {
   async clockIn(
     @CurrentUser() user: any,
     @Body() body: any,
+    @Req() req: any,
     @Headers('x-tenant-id') headerTenantId?: string,
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
-    return this.portalService.clockIn(user.id, tenantId, body);
+    const ipAddress = (req?.headers?.['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req?.ip || undefined;
+    return this.portalService.clockIn(user.id, tenantId, body, ipAddress);
+  }
+
+  @Post('attendance/regularize')
+  async requestRegularization(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.requestRegularization(user.id, tenantId, body);
+  }
+
+  @Get('attendance/regularizations')
+  async getMyRegularizations(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyRegularizations(user.id, tenantId);
   }
 
   @Post('attendance/clock-out')
@@ -641,5 +662,53 @@ export class PortalController {
   ) {
     const tenantId = this.resolveTenantId(user, headerTenantId);
     return this.portalService.getEmailDispatchLogs(tenantId);
+  }
+
+  // ─── Payroll, India Tax Declaration & Expense Reimbursements ─────────────
+  @Get('payroll/payslips')
+  async getMyPayslips(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyPayslips(user.id, tenantId);
+  }
+
+  @Get('payroll/tax-declaration')
+  async getMyTaxDeclaration(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyTaxDeclaration(user.id, tenantId);
+  }
+
+  @Put('payroll/tax-declaration')
+  async upsertMyTaxDeclaration(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.upsertMyTaxDeclaration(user.id, tenantId, body);
+  }
+
+  @Get('expenses')
+  async getMyExpenseClaims(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.getMyExpenseClaims(user.id, tenantId);
+  }
+
+  @Post('expenses')
+  async createExpenseClaim(
+    @CurrentUser() user: any,
+    @Body() body: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    const tenantId = this.resolveTenantId(user, headerTenantId);
+    return this.portalService.createExpenseClaim(user.id, tenantId, body);
   }
 }

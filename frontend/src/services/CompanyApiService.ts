@@ -298,12 +298,12 @@ export class CompanyApiService {
     return response.data || [];
   }
 
-  static async createBranch(dto: { name: string; city: string; country?: string; isHeadquarters?: boolean }): Promise<Branch> {
+  static async createBranch(dto: { name: string; city: string; country?: string; isHeadquarters?: boolean; latitude?: number | null; longitude?: number | null; radiusMeters?: number | null }): Promise<Branch> {
     const response = await apiClient.post<Branch>('/company/organization/branches', dto);
     return response.data;
   }
 
-  static async updateBranch(id: string, dto: { name?: string; city?: string; country?: string; isHeadquarters?: boolean }): Promise<Branch> {
+  static async updateBranch(id: string, dto: { name?: string; city?: string; country?: string; isHeadquarters?: boolean; latitude?: number | null; longitude?: number | null; radiusMeters?: number | null }): Promise<Branch> {
     const response = await apiClient.put<Branch>(`/company/organization/branches/${id}`, dto);
     return response.data;
   }
@@ -707,6 +707,163 @@ export class CompanyApiService {
 
   static async deleteApprovalWorkflow(id: string): Promise<void> {
     await apiClient.delete(`/company/workflows/${id}`);
+  }
+
+  // Statutory PII, Bulk Import, Expiry Alerts, Digital Letters & F&F Clearances
+  static async bulkImportEmployees(rows: any[], dryRun = false): Promise<any> {
+    const response = await apiClient.post('/company/employees/bulk-import', { rows, dryRun });
+    return response.data;
+  }
+
+  static async updateEmployeeStatutory(id: string, dto: any): Promise<any> {
+    const response = await apiClient.put(`/company/employees/${id}/statutory`, dto);
+    return response.data;
+  }
+
+  static async revealEmployeeStatutory(id: string): Promise<any> {
+    const response = await apiClient.get(`/company/employees/${id}/statutory/reveal`);
+    return response.data;
+  }
+
+  static async getExpiryAlerts(days = 30): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/alerts/expiries', { params: { days } });
+    return response.data || [];
+  }
+
+  static async generateEmployeeLetter(
+    id: string,
+    type: 'OFFER_LETTER' | 'APPOINTMENT_LETTER' | 'RELIEVING_LETTER',
+  ): Promise<any> {
+    const response = await apiClient.post(`/company/employees/${id}/letters`, { type });
+    return response.data;
+  }
+
+  static async getExitClearances(employeeId: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>(`/company/employees/${employeeId}/exit-clearances`);
+    return response.data || [];
+  }
+
+  static async createExitClearance(employeeId: string, dto: { department?: string; remarks?: string }): Promise<any> {
+    const response = await apiClient.post(`/company/employees/${employeeId}/exit-clearances`, dto);
+    return response.data;
+  }
+
+  static async updateExitClearance(clearanceId: string, dto: { status?: string; remarks?: string }): Promise<any> {
+    const response = await apiClient.patch(`/company/exit-clearances/${clearanceId}`, dto);
+    return response.data;
+  }
+
+  // Phase 3: Biometric Devices & Attendance Regularization
+  static async getBiometricDevices(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/biometric/devices');
+    return response.data || [];
+  }
+
+  static async createBiometricDevice(dto: { name: string; serialNumber: string; branchId?: string }): Promise<any> {
+    const response = await apiClient.post('/company/biometric/devices', dto);
+    return response.data;
+  }
+
+  static async deleteBiometricDevice(id: string): Promise<void> {
+    await apiClient.delete(`/company/biometric/devices/${id}`);
+  }
+
+  static async getRegularizationRequests(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/attendance/regularizations');
+    return response.data || [];
+  }
+
+  static async reviewRegularizationRequest(id: string, status: 'Approved' | 'Rejected'): Promise<any> {
+    const response = await apiClient.patch(`/company/attendance/regularizations/${id}`, { status });
+    return response.data;
+  }
+
+  // Phase 4: India Payroll, Variance Preview, Bank Advice, Expenses & Ad-hoc Payouts
+  static async previewPayroll(month: string): Promise<any> {
+    const response = await apiClient.get('/company/payroll/preview', { params: { month } });
+    return response.data;
+  }
+
+  static async getBankAdvice(runId: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>(`/company/payroll/runs/${runId}/bank-advice`);
+    return response.data || [];
+  }
+
+  static async getExpenseClaims(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/payroll/expenses');
+    return response.data || [];
+  }
+
+  static async reviewExpenseClaim(id: string, status: 'Approved' | 'Rejected'): Promise<any> {
+    const response = await apiClient.patch(`/company/payroll/expenses/${id}`, { status });
+    return response.data;
+  }
+
+  static async getAdhocPayouts(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/payroll/adhoc');
+    return response.data || [];
+  }
+
+  static async createAdhocPayout(dto: { employeeId: string; type: string; title: string; amount: number; month: string }): Promise<any> {
+    const response = await apiClient.post('/company/payroll/adhoc', dto);
+    return response.data;
+  }
+
+  static async deleteAdhocPayout(id: string): Promise<void> {
+    await apiClient.delete(`/company/payroll/adhoc/${id}`);
+  }
+
+  // BGV Link Builder & Candidate Submissions
+  static async getBgvLinks(): Promise<any[]> {
+    const response = await apiClient.get<any[]>('/company/bgv/links');
+    return response.data || [];
+  }
+
+  static async createBgvLink(dto: {
+    candidateName: string;
+    candidateEmail: string;
+    candidatePassword?: string;
+    employeeId?: string;
+    formTitle?: string;
+    formSchema: any[];
+    expiresInDays?: number;
+    sendEmail?: boolean;
+  }): Promise<any> {
+    const response = await apiClient.post('/company/bgv/links', dto);
+    return response.data;
+  }
+
+  static async updateBgvLink(id: string, dto: { extendDays?: number; expiresAt?: string; status?: string }): Promise<any> {
+    const response = await apiClient.patch(`/company/bgv/links/${id}`, dto);
+    return response.data;
+  }
+
+  static async deleteBgvLink(id: string): Promise<void> {
+    await apiClient.delete(`/company/bgv/links/${id}`);
+  }
+
+  static async getBgvSubmissions(linkId: string): Promise<any> {
+    const response = await apiClient.get(`/company/bgv/links/${linkId}/submissions`);
+    return response.data;
+  }
+
+  static async verifyBgvSubmission(subId: string, reviewStatus: 'Verified' | 'Rejected', rejectionReason?: string): Promise<any> {
+    const response = await apiClient.patch(`/company/bgv/submissions/${subId}/verify`, { reviewStatus, rejectionReason });
+    return response.data;
+  }
+
+  static async deleteBgvSubmission(subId: string): Promise<void> {
+    await apiClient.delete(`/company/bgv/submissions/${subId}`);
+  }
+
+  static async reRequestBgvFields(linkId: string, dto: { fieldKeys: string[]; reason?: string; extendDays?: number }): Promise<any> {
+    const response = await apiClient.post(`/company/bgv/links/${linkId}/re-request`, dto);
+    return response.data;
+  }
+
+  static async sendBgvLinkEmail(linkId: string): Promise<any> {
+    const response = await apiClient.post(`/company/bgv/links/${linkId}/send-email`);
+    return response.data;
   }
 }
 

@@ -291,10 +291,19 @@ export function CompanyPoliciesTab() {
       return;
     }
 
+    if (!selectedFile && !formData.fileUrl) {
+      addToast({
+        type: 'warning',
+        title: 'File Required',
+        message: 'Please upload a policy file or provide a valid document URL.',
+      });
+      return;
+    }
+
     setIsUploading(true);
 
     try {
-      let finalFileUrl = formData.fileUrl || '/docs/sample-policy.pdf';
+      let finalFileUrl = formData.fileUrl;
       let finalFileSize = formData.fileSize || '1.2 MB';
 
       if (selectedFile) {

@@ -31,6 +31,7 @@ import {
   Eye,
   EyeOff,
   Filter,
+  Upload,
 } from 'lucide-react';
 
 export default function EmployeesPage() {
@@ -49,6 +50,12 @@ export default function EmployeesPage() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
+  const [bulkCsvText, setBulkCsvText] = useState(
+    'firstName,lastName,email,phone,salary,departmentName,designationTitle,pan,uan,ifscCode\nPriya,Sharma,priya.sharma@acme.com,9876543210,900000,Engineering,Senior Software Engineer,ABCDE1234F,100123456789,HDFC0001234',
+  );
+  const [bulkResult, setBulkResult] = useState<any>(null);
+  const [isImporting, setIsImporting] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -419,10 +426,23 @@ export default function EmployeesPage() {
         title="Employee Directory"
         description="Manage your global workforce, onboard employees, monitor active/deactivated staff, and adjust roles."
         actions={
-          <Button onClick={() => setIsModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2">
-            <Plus className="h-4 w-4" />
-            Onboard Employee
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setBulkResult(null);
+                setIsBulkOpen(true);
+              }}
+              className="font-bold gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Bulk Import CSV
+            </Button>
+            <Button onClick={() => setIsModalOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold gap-2">
+              <Plus className="h-4 w-4" />
+              Onboard Employee
+            </Button>
+          </div>
         }
       />
 
@@ -693,6 +713,114 @@ export default function EmployeesPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk CSV Import Modal */}
+      {isBulkOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-2xl w-full space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-foreground">Bulk Employee CSV Import</h3>
+              <button onClick={() => setIsBulkOpen(false)} className="text-muted-foreground hover:text-foreground">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Paste CSV rows (header: <code>firstName,lastName,email,phone,salary,departmentName,designationTitle,pan,uan,ifscCode</code>) or upload a <code>.csv</code> file.
+            </p>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (f) setBulkCsvText(await f.text());
+              }}
+              className="text-xs"
+            />
+            <textarea
+              value={bulkCsvText}
+              onChange={(e) => setBulkCsvText(e.target.value)}
+              rows={6}
+              className="w-full bg-background border border-border rounded-xl p-3 font-mono text-[11px] text-foreground"
+            />
+            {bulkResult && (
+              <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs space-y-1">
+                <p className="font-bold">
+                  {bulkResult.dryRun ? 'Dry Run Preview:' : 'Import Complete:'} Total {bulkResult.totalRows} |{' '}
+                  {bulkResult.dryRun ? `Valid: ${bulkResult.validCount}` : `Created: ${bulkResult.createdCount}`} | Errors:{' '}
+                  {bulkResult.errorCount ?? bulkResult.skippedCount ?? 0}
+                </p>
+                {(bulkResult.errors || []).slice(0, 5).map((err: any, i: number) => (
+                  <p key={i} className="text-rose-500 text-[11px]">
+                    Row {err.row} ({err.email}): {err.reason}
+                  </p>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isImporting}
+                onClick={async () => {
+                  const lines = bulkCsvText.trim().split(/\r?\n/).filter(Boolean);
+                  if (lines.length < 2) return;
+                  const headers = lines[0].split(',').map((h) => h.trim());
+                  const rows = lines.slice(1).map((line) => {
+                    const vals = line.split(',').map((v) => v.trim());
+                    const obj: any = {};
+                    headers.forEach((h, i) => (obj[h] = vals[i] || ''));
+                    return obj;
+                  });
+                  setIsImporting(true);
+                  try {
+                    setBulkResult(await CompanyApiService.bulkImportEmployees(rows, true));
+                  } catch (err: any) {
+                    addToast({ type: 'error', title: 'Dry Run Failed', message: err?.message || 'Invalid CSV' });
+                  } finally {
+                    setIsImporting(false);
+                  }
+                }}
+                className="text-xs font-bold"
+              >
+                Validate (Dry Run)
+              </Button>
+              <Button
+                type="button"
+                disabled={isImporting}
+                onClick={async () => {
+                  const lines = bulkCsvText.trim().split(/\r?\n/).filter(Boolean);
+                  if (lines.length < 2) return;
+                  const headers = lines[0].split(',').map((h) => h.trim());
+                  const rows = lines.slice(1).map((line) => {
+                    const vals = line.split(',').map((v) => v.trim());
+                    const obj: any = {};
+                    headers.forEach((h, i) => (obj[h] = vals[i] || ''));
+                    return obj;
+                  });
+                  setIsImporting(true);
+                  try {
+                    const res = await CompanyApiService.bulkImportEmployees(rows, false);
+                    setBulkResult(res);
+                    addToast({
+                      type: 'success',
+                      title: 'Bulk Import Finished',
+                      message: `Created ${res.createdCount} employees (${res.skippedCount} skipped).`,
+                    });
+                    loadData();
+                  } catch (err: any) {
+                    addToast({ type: 'error', title: 'Import Failed', message: err?.message || 'Bulk import failed' });
+                  } finally {
+                    setIsImporting(false);
+                  }
+                }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              >
+                {isImporting ? 'Importing...' : 'Import Employees'}
+              </Button>
+            </div>
           </div>
         </div>
       )}

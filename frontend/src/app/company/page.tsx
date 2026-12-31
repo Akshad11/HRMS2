@@ -47,17 +47,20 @@ export default function CompanyDashboardPage() {
     recentJoiners: [],
   });
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [expiryAlerts, setExpiryAlerts] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function loadDashboard() {
       try {
-        const [statsData, ancData] = await Promise.all([
+        const [statsData, ancData, expData] = await Promise.all([
           CompanyApiService.getDashboardStats(),
           CompanyApiService.getAnnouncements(),
+          CompanyApiService.getExpiryAlerts(30).catch(() => []),
         ]);
         setStats(statsData);
         setAnnouncements(ancData);
+        setExpiryAlerts(expData);
       } catch (e) {
         console.error(e);
       } finally {
@@ -85,6 +88,23 @@ export default function CompanyDashboardPage() {
           </div>
         }
       />
+
+      {/* Upcoming Expiries Alert Strip */}
+      {expiryAlerts.length > 0 && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-extrabold text-amber-500">
+              {expiryAlerts.length} Upcoming Expiry Alert(s) (Next 30 Days)
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {expiryAlerts.slice(0, 3).map((a: any) => a.title).join(' • ')}
+            </p>
+          </div>
+          <Link href="/company/documents" className="text-xs font-bold text-amber-500 hover:underline shrink-0">
+            Review Documents →
+          </Link>
+        </div>
+      )}
 
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">

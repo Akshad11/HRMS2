@@ -4,17 +4,19 @@ import {
   Post,
   UploadedFile,
   UseInterceptors,
+  UseGuards,
   Body,
-  Param,
   Req,
   Res,
   Inject,
   BadRequestException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Request, Response } from 'express';
-import { Public } from '../../shared/decorators/public.decorator';
+import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
+import { CurrentUser } from '../../shared/decorators/current-user.decorator';
 import { STORAGE_PROVIDER_TOKEN } from './storage-provider.factory';
 import { StorageInterface } from './storage.interface';
 import { normalizeFileUrl } from '../../shared/utils/file-url.util';
@@ -55,6 +57,7 @@ function getMimeType(filePath: string): string {
 }
 
 @Controller('files')
+@UseGuards(JwtAuthGuard)
 export class FilesController {
   constructor(
     @Inject(STORAGE_PROVIDER_TOKEN)
@@ -64,15 +67,29 @@ export class FilesController {
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
   async uploadFile(
+    @CurrentUser() user: any,
     @UploadedFile() file: Express.Multer.File,
     @Body('folder') folder?: string,
-    @Body('tenantId') tenantId?: string,
   ) {
     if (!file) {
       throw new BadRequestException('No file uploaded. Please provide a file field.');
     }
 
-    const targetFolder = folder || (tenantId ? `tenants/${tenantId}/documents` : 'general');
+    const effectiveTenantId = user?.tenantId;
+    if (!effectiveTenantId && !user?.isRootSeed) {
+      throw new ForbiddenException('Tenant context is required to upload files.');
+    }
+
+    const safeSubFolder = (folder || 'documents')
+      .replace(/\.\./g, '')
+      .replace(/^\/+|\/+$/g, '');
+
+    const targetFolder = effectiveTenantId
+      ? safeSubFolder.startsWith(`tenants/${effectiveTenantId}`)
+        ? safeSubFolder
+        : `tenants/${effectiveTenantId}/${safeSubFolder}`
+      : safeSubFolder;
+
     const sanitizedFilename = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
     const uniqueFileName = `${Date.now()}-${sanitizedFilename}`;
     const relativeStoragePath = `${targetFolder}/${uniqueFileName}`;
@@ -89,15 +106,23 @@ export class FilesController {
     };
   }
 
-  @Public()
   @Get('download/*')
-  async downloadFile(@Req() req: Request, @Res() res: Response) {
+  async downloadFile(@CurrentUser() user: any, @Req() req: Request, @Res() res: Response) {
     const rawPath = req.params[0] || (req.url.split('/files/download/')[1] || '').split('?')[0];
     if (!rawPath) {
       throw new BadRequestException('File path must be provided');
     }
 
     const decodedPath = decodeURIComponent(rawPath);
+    if (decodedPath.includes('..')) {
+      throw new ForbiddenException('Invalid file path.');
+    }
+
+    if (!user?.isRootSeed) {
+      if (!user?.tenantId || !decodedPath.startsWith(`tenants/${user.tenantId}/`)) {
+        throw new ForbiddenException('Access denied: file belongs to another tenant or restricted scope.');
+      }
+    }
 
     try {
       const fileBuffer = await this.storageProvider.downloadFile(decodedPath);

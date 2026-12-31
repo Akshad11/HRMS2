@@ -65,6 +65,9 @@ export default function OrganizationPage() {
   const [branchCity, setBranchCity] = useState('');
   const [branchCountry, setBranchCountry] = useState('USA');
   const [isHQ, setIsHQ] = useState(false);
+  const [branchLat, setBranchLat] = useState('');
+  const [branchLng, setBranchLng] = useState('');
+  const [branchRadius, setBranchRadius] = useState('200');
 
   // Delete Dialog State
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; type: 'department' | 'designation' | 'branch'; name: string } | null>(null);
@@ -108,6 +111,9 @@ export default function OrganizationPage() {
     setBranchCity('');
     setBranchCountry('USA');
     setIsHQ(false);
+    setBranchLat('');
+    setBranchLng('');
+    setBranchRadius('200');
 
     setIsModalOpen(true);
   };
@@ -131,13 +137,16 @@ export default function OrganizationPage() {
     setIsModalOpen(true);
   };
 
-  const handleEditBranch = (b: Branch) => {
+  const handleEditBranch = (b: any) => {
     setEditMode(true);
     setEditingId(b.id);
     setBranchName(b.name);
     setBranchCity(b.city);
     setBranchCountry(b.country || 'USA');
     setIsHQ(b.isHeadquarters || false);
+    setBranchLat(b.latitude != null ? String(b.latitude) : '');
+    setBranchLng(b.longitude != null ? String(b.longitude) : '');
+    setBranchRadius(b.radiusMeters != null ? String(b.radiusMeters) : '200');
     setIsModalOpen(true);
   };
 
@@ -180,12 +189,17 @@ export default function OrganizationPage() {
   // Submit Branch (Add/Edit)
   const handleSaveBranch = async (e: React.FormEvent) => {
     e.preventDefault();
+    const geoPayload = {
+      latitude: branchLat !== '' ? Number(branchLat) : null,
+      longitude: branchLng !== '' ? Number(branchLng) : null,
+      radiusMeters: branchRadius !== '' ? Number(branchRadius) : 200,
+    };
     try {
       if (editMode && editingId) {
-        await CompanyApiService.updateBranch(editingId, { name: branchName, city: branchCity, country: branchCountry, isHeadquarters: isHQ });
+        await CompanyApiService.updateBranch(editingId, { name: branchName, city: branchCity, country: branchCountry, isHeadquarters: isHQ, ...geoPayload });
         addToast({ type: 'success', title: 'Location Updated', message: `${branchName} office updated.` });
       } else {
-        await CompanyApiService.createBranch({ name: branchName, city: branchCity, country: branchCountry, isHeadquarters: isHQ });
+        await CompanyApiService.createBranch({ name: branchName, city: branchCity, country: branchCountry, isHeadquarters: isHQ, ...geoPayload });
         addToast({ type: 'success', title: 'Location Created', message: `${branchName} office created.` });
       }
       setIsModalOpen(false);
@@ -571,6 +585,20 @@ export default function OrganizationPage() {
                   <div className="space-y-1">
                     <label className="font-bold text-muted-foreground uppercase">Country</label>
                     <Input value={branchCountry} onChange={(e) => setBranchCountry(e.target.value)} placeholder="USA" className="h-9 text-xs" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="font-bold text-muted-foreground uppercase">Geofence Lat</label>
+                    <Input type="number" step="any" value={branchLat} onChange={(e) => setBranchLat(e.target.value)} placeholder="19.0760" className="h-9 text-xs" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-muted-foreground uppercase">Geofence Lng</label>
+                    <Input type="number" step="any" value={branchLng} onChange={(e) => setBranchLng(e.target.value)} placeholder="72.8777" className="h-9 text-xs" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-muted-foreground uppercase">Radius (m)</label>
+                    <Input type="number" value={branchRadius} onChange={(e) => setBranchRadius(e.target.value)} placeholder="200" className="h-9 text-xs" />
                   </div>
                 </div>
                 <div className="flex items-center gap-2 pt-1">

@@ -58,6 +58,7 @@ async function main() {
     { name: 'Delete Employee Documents', code: 'employee_docs.delete', description: 'Archive or permanently delete obsolete employee records from the vault' },
     { name: 'View All Attendance & Timesheets', code: 'attendance.view_all', description: 'View and audit organization-wide employee attendance records, daily clock-in/out logs, break sessions, and timesheets' },
     { name: 'Manage Attendance & Timesheets', code: 'attendance.manage', description: 'Approve, reject, edit, and regularize employee attendance logs and timesheets' },
+    { name: 'Manage BGV Links & Candidate Forms', code: 'bgv.manage', description: 'Create, customize, re-request, verify, and manage candidate BGV links and submissions' },
   ];
 
   const permissionsList = [];

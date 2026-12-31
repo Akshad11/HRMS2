@@ -36,17 +36,23 @@ export default function AttendancePage() {
   const addToast = useNotificationStore((state) => state.addToast);
   const [dashboard, setDashboard] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
+  const [regularizations, setRegularizations] = useState<any[]>([]);
   const [isClocking, setIsClocking] = useState(false);
   const [nowTime, setNowTime] = useState<number>(Date.now());
+  const [isRegModalOpen, setIsRegModalOpen] = useState(false);
+  const [regForm, setRegForm] = useState({ date: new Date().toISOString().split('T')[0], checkIn: '09:00', checkOut: '18:00', reason: '' });
+  const [isSubmittingReg, setIsSubmittingReg] = useState(false);
 
   const loadAttendanceData = async () => {
     try {
-      const [dash, hist] = await Promise.all([
+      const [dash, hist, regs] = await Promise.all([
         PortalApiService.getDashboard(),
         PortalApiService.getAttendanceHistory(),
+        PortalApiService.getMyRegularizations().catch(() => []),
       ]);
       setDashboard(dash);
       setHistory(hist);
+      setRegularizations(Array.isArray(regs) ? regs : []);
     } catch (e) {
       console.error(e);
     }
@@ -64,16 +70,47 @@ export default function AttendancePage() {
     return () => clearInterval(timer);
   }, []);
 
+  const getGeoPosition = (): Promise<{ latitude?: number; longitude?: number }> => {
+    return new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        return resolve({});
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        () => resolve({}),
+        { enableHighAccuracy: true, timeout: 4000 }
+      );
+    });
+  };
+
   const handleClockIn = async () => {
     setIsClocking(true);
     try {
-      await PortalApiService.clockIn();
-      addToast({ type: 'success', title: 'Clocked In', message: 'Work session started successfully.' });
+      const geo = await getGeoPosition();
+      await PortalApiService.clockIn(geo);
+      addToast({ type: 'success', title: 'Clocked In', message: geo.latitude ? 'Work session started with geo-tag.' : 'Work session started successfully.' });
       await loadAttendanceData();
     } catch (err: any) {
       addToast({ type: 'error', title: 'Clock In Failed', message: err.response?.data?.message || err.message });
     } finally {
       setIsClocking(false);
+    }
+  };
+
+  const handleRequestRegularization = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regForm.date || !regForm.reason.trim()) return;
+    setIsSubmittingReg(true);
+    try {
+      await PortalApiService.requestRegularization(regForm);
+      addToast({ type: 'success', title: 'Request Submitted', message: 'Your attendance regularisation request has been sent for approval.' });
+      setIsRegModalOpen(false);
+      setRegForm({ date: new Date().toISOString().split('T')[0], checkIn: '09:00', checkOut: '18:00', reason: '' });
+      await loadAttendanceData();
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Submission Failed', message: err.response?.data?.message || err.message });
+    } finally {
+      setIsSubmittingReg(false);
     }
   };
 
@@ -356,9 +393,18 @@ export default function AttendancePage() {
 
       {/* Attendance History Table */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 space-y-4 shadow-xl">
-        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-indigo-400" /> Attendance History & Logs (60 Days)
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-indigo-400" /> Attendance History & Logs (60 Days)
+          </h3>
+          <Button
+            size="sm"
+            onClick={() => setIsRegModalOpen(true)}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5"
+          >
+            <History className="h-3.5 w-3.5" /> Request Regularisation
+          </Button>
+        </div>
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-xs text-slate-300">
@@ -418,6 +464,95 @@ export default function AttendancePage() {
           </table>
         </div>
       </div>
+
+      {/* Regularisation History */}
+      {regularizations.length > 0 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-3 shadow-xl">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <History className="h-4 w-4 text-amber-400" /> My Regularisation Requests
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {regularizations.map((r) => (
+              <div key={r.id} className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-mono font-bold text-white">{r.date} ({r.checkIn || '--'} - {r.checkOut || '--'})</p>
+                  <p className="text-slate-400 mt-0.5">{r.reason}</p>
+                </div>
+                <Badge className={
+                  r.status === 'Approved' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
+                  r.status === 'Rejected' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' :
+                  'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                }>
+                  {r.status}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Request Regularisation Modal */}
+      {isRegModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-white">Request Attendance Regularisation</h3>
+              <button onClick={() => setIsRegModalOpen(false)} className="text-slate-400 hover:text-white text-sm">✕</button>
+            </div>
+            <form onSubmit={handleRequestRegularization} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-bold text-slate-300">Date</label>
+                <input
+                  type="date"
+                  value={regForm.date}
+                  onChange={(e) => setRegForm({ ...regForm, date: e.target.value })}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-white"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-300">Check In</label>
+                  <input
+                    type="text"
+                    value={regForm.checkIn}
+                    onChange={(e) => setRegForm({ ...regForm, checkIn: e.target.value })}
+                    placeholder="09:00 AM"
+                    className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-300">Check Out</label>
+                  <input
+                    type="text"
+                    value={regForm.checkOut}
+                    onChange={(e) => setRegForm({ ...regForm, checkOut: e.target.value })}
+                    placeholder="06:00 PM"
+                    className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-300">Reason</label>
+                <textarea
+                  value={regForm.reason}
+                  onChange={(e) => setRegForm({ ...regForm, reason: e.target.value })}
+                  placeholder="Missed punch / client visit / network issue..."
+                  rows={3}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-white"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setIsRegModalOpen(false)} className="border-slate-700 text-slate-300">Cancel</Button>
+                <Button type="submit" disabled={isSubmittingReg} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+                  {isSubmittingReg ? 'Submitting...' : 'Submit Request'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
