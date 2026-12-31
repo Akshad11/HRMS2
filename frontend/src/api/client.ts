@@ -481,22 +481,22 @@ export interface ApiClientConvenience {
 
 export const api: ApiClientConvenience = {
   get: <T = any, R = AxiosResponse<T>, D = any>(url: string, config?: RequestOptions) =>
-    apiClient.get<T, R, D>(url, config),
+    apiClient.get<T, R, D>(url, config) as unknown as Promise<R>,
 
   post: <T = any, R = AxiosResponse<T>, D = any>(url: string, data?: D, config?: RequestOptions) =>
-    apiClient.post<T, R, D>(url, data, config),
+    apiClient.post<T, R, D>(url, data, config) as unknown as Promise<R>,
 
   patch: <T = any, R = AxiosResponse<T>, D = any>(url: string, data?: D, config?: RequestOptions) =>
-    apiClient.patch<T, R, D>(url, data, config),
+    apiClient.patch<T, R, D>(url, data, config) as unknown as Promise<R>,
 
   put: <T = any, R = AxiosResponse<T>, D = any>(url: string, data?: D, config?: RequestOptions) =>
-    apiClient.put<T, R, D>(url, data, config),
+    apiClient.put<T, R, D>(url, data, config) as unknown as Promise<R>,
 
   delete: <T = any, R = AxiosResponse<T>, D = any>(url: string, config?: RequestOptions) =>
-    apiClient.delete<T, R, D>(url, config),
+    apiClient.delete<T, R, D>(url, config) as unknown as Promise<R>,
 
   request: <T = any, R = AxiosResponse<T>, D = any>(config: RequestOptions) =>
-    apiClient.request<T, R, D>(config),
+    apiClient.request<T, R, D>(config) as unknown as Promise<R>,
 
   data: {
     get: async <T = any>(url: string, config?: RequestOptions): Promise<T> => {
