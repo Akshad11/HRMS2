@@ -32,10 +32,22 @@ export class BgvController {
     return '';
   }
 
+  private resolveOrigin(reqOrigin?: string, forwardedHost?: string, forwardedProto?: string): string | undefined {
+    if (reqOrigin && /^https?:\/\//i.test(reqOrigin)) return reqOrigin;
+    if (forwardedHost) return `${forwardedProto || 'https'}://${forwardedHost}`;
+    return undefined;
+  }
+
   @Get('links')
   @Permissions('hr.manage', 'employee_docs.verify', 'bgv.manage')
-  async listLinks(@CurrentUser() user: any, @Headers('x-tenant-id') headerTenantId?: string) {
-    return this.bgvService.listLinks(this.resolveTenantId(user, headerTenantId));
+  async listLinks(
+    @CurrentUser() user: any,
+    @Headers('x-tenant-id') headerTenantId?: string,
+    @Headers('origin') origin?: string,
+    @Headers('x-forwarded-host') fHost?: string,
+    @Headers('x-forwarded-proto') fProto?: string,
+  ) {
+    return this.bgvService.listLinks(this.resolveTenantId(user, headerTenantId), this.resolveOrigin(origin, fHost, fProto));
   }
 
   @Post('links')
@@ -44,8 +56,16 @@ export class BgvController {
     @CurrentUser() user: any,
     @Body() body: any,
     @Headers('x-tenant-id') headerTenantId?: string,
+    @Headers('origin') origin?: string,
+    @Headers('x-forwarded-host') fHost?: string,
+    @Headers('x-forwarded-proto') fProto?: string,
   ) {
-    return this.bgvService.createLink(this.resolveTenantId(user, headerTenantId), user?.id, body);
+    return this.bgvService.createLink(
+      this.resolveTenantId(user, headerTenantId),
+      user?.id,
+      body,
+      this.resolveOrigin(origin, fHost, fProto),
+    );
   }
 
   @Patch('links/:id')
@@ -105,10 +125,19 @@ export class BgvController {
   async reRequestFields(
     @CurrentUser() user: any,
     @Param('id') id: string,
-    @Body() body: { fieldKeys: string[]; reason?: string; extendDays?: number },
+    @Body() body: { fieldKeys: string[]; reason?: string; extendDays?: number; appOrigin?: string },
     @Headers('x-tenant-id') headerTenantId?: string,
+    @Headers('origin') origin?: string,
+    @Headers('x-forwarded-host') fHost?: string,
+    @Headers('x-forwarded-proto') fProto?: string,
   ) {
-    return this.bgvService.reRequestFields(this.resolveTenantId(user, headerTenantId), user?.id, id, body);
+    return this.bgvService.reRequestFields(
+      this.resolveTenantId(user, headerTenantId),
+      user?.id,
+      id,
+      body,
+      this.resolveOrigin(origin, fHost, fProto),
+    );
   }
 
   @Post('links/:id/send-email')
@@ -117,8 +146,15 @@ export class BgvController {
     @CurrentUser() user: any,
     @Param('id') id: string,
     @Headers('x-tenant-id') headerTenantId?: string,
+    @Headers('origin') origin?: string,
+    @Headers('x-forwarded-host') fHost?: string,
+    @Headers('x-forwarded-proto') fProto?: string,
   ) {
-    return this.bgvService.sendLinkEmail(this.resolveTenantId(user, headerTenantId), id);
+    return this.bgvService.sendLinkEmail(
+      this.resolveTenantId(user, headerTenantId),
+      id,
+      this.resolveOrigin(origin, fHost, fProto),
+    );
   }
 }
 

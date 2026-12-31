@@ -105,6 +105,7 @@ export function BgvLinkBuilderTab() {
         formSchema: fields.filter((f) => f.active),
         expiresInDays,
         sendEmail,
+        appOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
       });
       addToast({
         type: 'success',

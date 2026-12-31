@@ -828,6 +828,7 @@ export class CompanyApiService {
     formSchema: any[];
     expiresInDays?: number;
     sendEmail?: boolean;
+    appOrigin?: string;
   }): Promise<any> {
     const response = await apiClient.post('/company/bgv/links', dto);
     return response.data;

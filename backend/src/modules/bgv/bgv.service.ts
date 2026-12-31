@@ -36,9 +36,12 @@ export class BgvService {
     return crypto.createHash('sha256').update(rawToken).digest('hex');
   }
 
-  private buildCandidateUrl(rawToken: string): string {
+  private buildCandidateUrl(rawToken: string, origin?: string | null): string {
+    const cleanOrigin = origin && /^https?:\/\//i.test(origin) ? origin : null;
     const base =
+      cleanOrigin ||
       process.env.APP_PUBLIC_URL ||
+      process.env.FRONTEND_URL ||
       process.env.NEXT_PUBLIC_APP_URL ||
       'http://localhost:30003';
     return `${base.replace(/\/$/, '')}/bgv/${rawToken}`;
@@ -105,7 +108,7 @@ export class BgvService {
     });
   }
 
-  async listLinks(tenantId: string) {
+  async listLinks(tenantId: string, origin?: string) {
     if (!isUuid(tenantId)) return [];
     const links = await this.prisma.bgvLink.findMany({
       where: { tenantId },
@@ -128,7 +131,7 @@ export class BgvService {
         candidateEmail: l.candidateEmail,
         employeeId: l.employeeId,
         tokenMask: l.tokenMask,
-        candidateUrl: rawToken ? this.buildCandidateUrl(rawToken) : null,
+        candidateUrl: rawToken ? this.buildCandidateUrl(rawToken, origin) : null,
         candidatePassword: this.decryptTokenSafe((l as any).passwordEncrypted),
         formTitle: l.formTitle,
         formSchema: l.formSchema,
@@ -144,7 +147,7 @@ export class BgvService {
     });
   }
 
-  async createLink(tenantId: string, userId: string, dto: any) {
+  async createLink(tenantId: string, userId: string, dto: any, origin?: string) {
     if (!isUuid(tenantId)) throw new BadRequestException('Valid tenantId is required');
     if (!dto?.candidateName?.trim() || !dto?.candidateEmail?.trim()) {
       throw new BadRequestException('Candidate name and email are required');
@@ -194,6 +197,7 @@ export class BgvService {
       fields: schema.length,
     });
 
+    const resolvedOrigin = dto.appOrigin || origin;
     let emailResult: any = { emailSent: false };
     if (dto.sendEmail !== false) {
       emailResult = await this.dispatchEmail(
@@ -201,7 +205,7 @@ export class BgvService {
         link.candidateEmail,
         link.candidateName,
         link.formTitle,
-        this.buildCandidateUrl(rawToken),
+        this.buildCandidateUrl(rawToken, resolvedOrigin),
         expiresAt,
         false,
         undefined,
@@ -212,7 +216,7 @@ export class BgvService {
 
     return {
       ...link,
-      candidateUrl: this.buildCandidateUrl(rawToken),
+      candidateUrl: this.buildCandidateUrl(rawToken, resolvedOrigin),
       candidatePassword: plainPassword,
       ...emailResult,
     };
@@ -329,7 +333,8 @@ export class BgvService {
     tenantId: string,
     userId: string,
     linkId: string,
-    dto: { fieldKeys: string[]; reason?: string; extendDays?: number },
+    dto: { fieldKeys: string[]; reason?: string; extendDays?: number; appOrigin?: string },
+    origin?: string,
   ) {
     if (!Array.isArray(dto?.fieldKeys) || dto.fieldKeys.length === 0) {
       throw new BadRequestException('Select at least one field to re-request');
@@ -365,7 +370,7 @@ export class BgvService {
     });
 
     const rawToken = this.decryptTokenSafe(updated.tokenEncrypted);
-    const candidateUrl = rawToken ? this.buildCandidateUrl(rawToken) : null;
+    const candidateUrl = rawToken ? this.buildCandidateUrl(rawToken, dto.appOrigin || origin) : null;
     let emailResult: any = { emailSent: false };
     if (candidateUrl) {
       emailResult = await this.dispatchEmail(
@@ -388,7 +393,7 @@ export class BgvService {
     };
   }
 
-  async sendLinkEmail(tenantId: string, linkId: string) {
+  async sendLinkEmail(tenantId: string, linkId: string, origin?: string) {
     const link = await this.prisma.bgvLink.findFirst({ where: { id: linkId, tenantId } });
     if (!link) throw new NotFoundException('BGV link not found');
     const rawToken = this.decryptTokenSafe(link.tokenEncrypted);
@@ -398,7 +403,7 @@ export class BgvService {
       link.candidateEmail,
       link.candidateName,
       link.formTitle,
-      this.buildCandidateUrl(rawToken),
+      this.buildCandidateUrl(rawToken, origin),
       link.expiresAt,
       link.status === 'Partially_ReRequested',
       link.reRequestNote || undefined,
