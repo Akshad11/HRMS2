@@ -16,6 +16,10 @@ const destination = backendInternalUrl.endsWith("/api/v1")
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  experimental: {
+    proxyTimeout: 120000,
+    proxyClientMaxBodySize: "50mb",
+  },
   async rewrites() {
     return [
       {

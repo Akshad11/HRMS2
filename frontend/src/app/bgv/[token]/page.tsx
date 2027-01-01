@@ -111,16 +111,18 @@ export default function PublicBgvCandidatePage() {
       });
       Object.entries(files).forEach(([k, file]) => fd.append(k, file));
 
-      // Let the browser set multipart/form-data with the proper boundary
-      await apiClient.post(`/public/bgv/${encodeURIComponent(token)}/submit`, fd, {
-        headers: {
-          'Content-Type': undefined as any,
-          ...(sessionToken ? { 'x-bgv-session': sessionToken } : {}),
-        },
+      const res = await fetch(`/api/v1/public/bgv/${encodeURIComponent(token)}/submit`, {
+        method: 'POST',
+        headers: sessionToken ? { 'x-bgv-session': sessionToken } : undefined,
+        body: fd,
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(Array.isArray(data?.message) ? data.message.join(', ') : data?.message || `Upload failed (${res.status})`);
+      }
       setSubmitted(true);
     } catch (err: any) {
-      const serverMsg = err?.response?.data?.message || err?.message || 'Submission failed.';
+      const serverMsg = err?.message || 'Submission failed.';
       setErrorMsg(Array.isArray(serverMsg) ? serverMsg.join(', ') : String(serverMsg));
       // Highlight matching field if server mentions a field label
       const matched = fields.find((f) => String(serverMsg).toLowerCase().includes(String(f.label).toLowerCase()));
