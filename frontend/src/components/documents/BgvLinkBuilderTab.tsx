@@ -19,9 +19,10 @@ import {
   RefreshCw,
   FileText,
   ExternalLink,
-  ShieldCheck,
   X,
   Ban,
+  FolderPlus,
+  History,
 } from 'lucide-react';
 
 interface BgvFieldDef {
@@ -66,9 +67,11 @@ export function BgvLinkBuilderTab() {
 
   // Review / Submissions Modal state
   const [reviewData, setReviewData] = useState<any>(null);
+  const [activeVersion, setActiveVersion] = useState<number | null>(null);
   const [selectedReRequestKeys, setSelectedReRequestKeys] = useState<string[]>([]);
   const [reRequestNote, setReRequestNote] = useState('');
   const [isReRequesting, setIsReRequesting] = useState(false);
+  const [isSavingVault, setIsSavingVault] = useState(false);
 
   const loadLinks = async () => {
     setLoading(true);
@@ -131,6 +134,8 @@ export function BgvLinkBuilderTab() {
     try {
       const data = await CompanyApiService.getBgvSubmissions(linkId);
       setReviewData(data);
+      const latestVer = data?.versions?.[0]?.version ?? null;
+      setActiveVersion(latestVer);
       setSelectedReRequestKeys([]);
       setReRequestNote('');
     } catch (err: any) {
@@ -161,15 +166,41 @@ export function BgvLinkBuilderTab() {
     }
   };
 
+  const handleSaveToVault = async (subId?: string) => {
+    if (!reviewData?.link?.id) return;
+    setIsSavingVault(true);
+    try {
+      const res = await CompanyApiService.saveBgvToVault(reviewData.link.id, subId);
+      addToast({
+        type: 'success',
+        title: 'Saved to Document Vault',
+        message: `${res.savedCount} BGV document(s) saved under "BGV Candidate Verification Docs" in the Document Vault.`,
+      });
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Save to Vault Failed',
+        message: err.response?.data?.message || err.message,
+      });
+    } finally {
+      setIsSavingVault(false);
+    }
+  };
+
+  const displayedSubmissions =
+    reviewData?.versions?.find((v: any) => v.version === activeVersion)?.items ||
+    reviewData?.submissions ||
+    [];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-card border border-border rounded-2xl p-5">
+    <div className="space-y-6 text-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-card border border-border rounded-2xl p-5 shadow-xs">
         <div>
           <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
-            <Link2 className="h-5 w-5 text-indigo-500" /> Customized BGV Link Builder (HR Operations)
+            <Link2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" /> Customized BGV Link Builder (HR Operations)
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Create Google-Forms-style BGV & KYC links, email candidates, manage expiries/documents, and selectively re-request 1–2 fields without restarting the whole form.
+            Create Google-Forms-style BGV & KYC links, email candidates, manage expiries/documents, view multi-version responses, and save verified docs to the Document Vault.
           </p>
         </div>
         <Button onClick={() => setIsBuilderOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2">
@@ -179,10 +210,10 @@ export function BgvLinkBuilderTab() {
 
       {/* Generated Credentials Banner */}
       {createdCreds && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="space-y-0.5">
-            <p className="font-bold text-emerald-500">Candidate BGV Credentials Ready</p>
-            <p className="font-mono text-foreground">
+            <p className="font-bold text-emerald-700 dark:text-emerald-400">Candidate BGV Credentials Ready</p>
+            <p className="font-mono text-foreground break-all">
               URL: {createdCreds.url} • Email: {createdCreds.email} • Password: <strong>{createdCreds.password}</strong>
             </p>
           </div>
@@ -194,7 +225,7 @@ export function BgvLinkBuilderTab() {
                 navigator.clipboard?.writeText(`BGV Link: ${createdCreds.url}\nEmail: ${createdCreds.email}\nPassword: ${createdCreds.password}`);
                 addToast({ type: 'success', title: 'Copied', message: 'Link & credentials copied.' });
               }}
-              className="h-8 text-xs font-bold gap-1"
+              className="h-8 text-xs font-bold gap-1 text-foreground"
             >
               <Copy className="h-3.5 w-3.5" /> Copy All
             </Button>
@@ -223,12 +254,12 @@ export function BgvLinkBuilderTab() {
                 <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No BGV links created yet. Click &ldquo;Create BGV Link&rdquo; to invite a candidate.</td></tr>
               ) : (
                 links.map((l) => (
-                  <tr key={l.id} className="hover:bg-muted/30">
+                  <tr key={l.id} className="hover:bg-muted/40">
                     <td className="p-3.5">
                       <p className="font-bold text-foreground">{l.candidateName}</p>
                       <p className="text-[11px] font-mono text-muted-foreground">{l.candidateEmail}</p>
                       {l.candidatePassword && (
-                        <p className="text-[10px] font-mono text-indigo-400">Pass: {l.candidatePassword}</p>
+                        <p className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 font-semibold">Pass: {l.candidatePassword}</p>
                       )}
                     </td>
                     <td className="p-3.5">
@@ -239,11 +270,11 @@ export function BgvLinkBuilderTab() {
                     </td>
                     <td className="p-3.5">
                       <Badge className={
-                        l.status === 'Completed' ? 'bg-emerald-500/20 text-emerald-500 border-none' :
-                        l.status === 'Submitted' ? 'bg-indigo-500/20 text-indigo-400 border-none' :
-                        l.status === 'Partially_ReRequested' ? 'bg-amber-500/20 text-amber-500 border-none' :
-                        l.status === 'Revoked' || l.status === 'Expired' ? 'bg-rose-500/20 text-rose-500 border-none' :
-                        'bg-sky-500/20 text-sky-400 border-none'
+                        l.status === 'Completed' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border-none' :
+                        l.status === 'Submitted' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300 border-none' :
+                        l.status === 'Partially_ReRequested' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 border-none' :
+                        l.status === 'Revoked' || l.status === 'Expired' ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300 border-none' :
+                        'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300 border-none'
                       }>
                         {l.status.replace('_', ' ')}
                       </Badge>
@@ -262,7 +293,7 @@ export function BgvLinkBuilderTab() {
                               navigator.clipboard?.writeText(l.candidateUrl);
                               addToast({ type: 'success', title: 'Copied', message: 'Candidate BGV link copied to clipboard.' });
                             }}
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-[11px] text-foreground"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </Button>
@@ -270,12 +301,17 @@ export function BgvLinkBuilderTab() {
                         <Button
                           size="sm"
                           variant="outline"
-                          title="Send / Resend Email"
+                          title="Resend Email & Unlock Re-Submission"
                           onClick={async () => {
                             const r = await CompanyApiService.sendBgvLinkEmail(l.id);
-                            addToast({ type: r.emailSent ? 'success' : 'info', title: r.emailSent ? 'Email Sent' : 'SMTP Notice', message: r.emailSent ? `Sent to ${l.candidateEmail}` : r.reason });
+                            addToast({
+                              type: r.emailSent ? 'success' : 'info',
+                              title: r.emailSent ? 'Email Resent & Link Unlocked' : 'Link Unlocked for Re-Submission',
+                              message: r.emailSent ? `Resent to ${l.candidateEmail}. Candidate can submit a new version.` : `${r.reason} Link is unlocked for re-submission.`,
+                            });
+                            loadLinks();
                           }}
-                          className="h-7 px-2 text-[11px]"
+                          className="h-7 px-2 text-[11px] text-foreground"
                         >
                           <Mail className="h-3.5 w-3.5" />
                         </Button>
@@ -288,7 +324,7 @@ export function BgvLinkBuilderTab() {
                             addToast({ type: 'success', title: 'Extended', message: 'Link expiry extended by 7 days.' });
                             loadLinks();
                           }}
-                          className="h-7 px-2 text-[11px] gap-1"
+                          className="h-7 px-2 text-[11px] gap-1 text-foreground"
                         >
                           <Clock className="h-3 w-3" /> +7d
                         </Button>
@@ -308,7 +344,7 @@ export function BgvLinkBuilderTab() {
                               await CompanyApiService.updateBgvLink(l.id, { status: 'Revoked' });
                               loadLinks();
                             }}
-                            className="h-7 px-2 text-amber-500"
+                            className="h-7 px-2 text-amber-600 dark:text-amber-400"
                           >
                             <Ban className="h-3.5 w-3.5" />
                           </Button>
@@ -322,7 +358,7 @@ export function BgvLinkBuilderTab() {
                             await CompanyApiService.deleteBgvLink(l.id);
                             loadLinks();
                           }}
-                          className="h-7 px-2 text-rose-500"
+                          className="h-7 px-2 text-rose-600 dark:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -339,7 +375,7 @@ export function BgvLinkBuilderTab() {
       {/* CREATE LINK BUILDER MODAL */}
       {isBuilderOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-card border border-border rounded-3xl p-6 w-full max-w-2xl space-y-5 shadow-2xl my-8">
+          <div className="bg-card text-foreground border border-border rounded-3xl p-6 w-full max-w-2xl space-y-5 shadow-2xl my-8">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-extrabold text-foreground">Create Customized BGV Candidate Link</h3>
               <button onClick={() => setIsBuilderOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
@@ -349,29 +385,29 @@ export function BgvLinkBuilderTab() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Candidate Full Name *</label>
-                  <Input value={candidateName} onChange={(e) => setCandidateName(e.target.value)} placeholder="Priya Sharma" required />
+                  <Input value={candidateName} onChange={(e) => setCandidateName(e.target.value)} placeholder="Priya Sharma" className="bg-background text-foreground" required />
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Candidate Email *</label>
-                  <Input type="email" value={candidateEmail} onChange={(e) => setCandidateEmail(e.target.value)} placeholder="priya@example.com" required />
+                  <Input type="email" value={candidateEmail} onChange={(e) => setCandidateEmail(e.target.value)} placeholder="priya@example.com" className="bg-background text-foreground" required />
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Login Password (Optional)</label>
-                  <Input value={candidatePassword} onChange={(e) => setCandidatePassword(e.target.value)} placeholder="Leave blank to auto-generate" />
+                  <Input value={candidatePassword} onChange={(e) => setCandidatePassword(e.target.value)} placeholder="Leave blank to auto-generate" className="bg-background text-foreground" />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Form Title</label>
-                  <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+                  <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} className="bg-background text-foreground" />
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Link Expiry (Days)</label>
                   <select
                     value={expiresInDays}
                     onChange={(e) => setExpiresInDays(Number(e.target.value))}
-                    className="w-full h-10 rounded-md border border-border bg-background px-3 text-xs"
+                    className="w-full h-10 rounded-md border border-border bg-background text-foreground px-3 text-xs"
                   >
                     <option value={3}>3 Days</option>
                     <option value={7}>7 Days (Recommended)</option>
@@ -384,7 +420,7 @@ export function BgvLinkBuilderTab() {
               {/* Field Customizer */}
               <div className="space-y-2">
                 <label className="font-bold text-foreground block">Customize Form Fields & Documents ({fields.filter((f) => f.active).length} selected)</label>
-                <div className="max-h-52 overflow-y-auto border border-border rounded-xl p-3 space-y-2 bg-muted/20">
+                <div className="max-h-52 overflow-y-auto border border-border rounded-xl p-3 space-y-2 bg-muted/30">
                   {fields.map((f, idx) => (
                     <div key={f.key} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-card border border-border/60">
                       <label className="flex items-center gap-2 cursor-pointer flex-1">
@@ -398,7 +434,7 @@ export function BgvLinkBuilderTab() {
                           }}
                         />
                         <span className="font-semibold text-foreground">{f.label}</span>
-                        <Badge variant="outline" className="text-[10px]">{f.type}</Badge>
+                        <Badge variant="outline" className="text-[10px] text-foreground">{f.type}</Badge>
                       </label>
                       <label className="flex items-center gap-1 text-[11px] text-muted-foreground cursor-pointer">
                         <input
@@ -422,18 +458,18 @@ export function BgvLinkBuilderTab() {
                     value={customField.label}
                     onChange={(e) => setCustomField({ ...customField, label: e.target.value })}
                     placeholder="Add custom field (e.g. UAN Passbook)"
-                    className="flex-1 min-w-[180px]"
+                    className="flex-1 min-w-[180px] bg-background text-foreground"
                   />
                   <select
                     value={customField.type}
                     onChange={(e) => setCustomField({ ...customField, type: e.target.value as any })}
-                    className="h-10 rounded-md border border-border bg-background px-2 text-xs"
+                    className="h-10 rounded-md border border-border bg-background text-foreground px-2 text-xs"
                   >
                     <option value="file">File Upload</option>
                     <option value="text">Text Input</option>
                     <option value="date">Date</option>
                   </select>
-                  <Button type="button" variant="outline" onClick={handleAddCustomField} className="font-bold">
+                  <Button type="button" variant="outline" onClick={handleAddCustomField} className="font-bold text-foreground">
                     + Add Field
                   </Button>
                 </div>
@@ -445,7 +481,7 @@ export function BgvLinkBuilderTab() {
               </label>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
-                <Button type="button" variant="outline" onClick={() => setIsBuilderOpen(false)}>Cancel</Button>
+                <Button type="button" variant="outline" onClick={() => setIsBuilderOpen(false)} className="text-foreground">Cancel</Button>
                 <Button type="submit" disabled={isCreating} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6">
                   {isCreating ? 'Creating...' : 'Create & Generate Link'}
                 </Button>
@@ -455,24 +491,59 @@ export function BgvLinkBuilderTab() {
         </div>
       )}
 
-      {/* SUBMISSIONS REVIEW & SELECTIVE RE-REQUEST MODAL */}
+      {/* SUBMISSIONS REVIEW, MULTI-VERSION HISTORY & SAVE TO VAULT MODAL */}
       {reviewData && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-card border border-border rounded-3xl p-6 w-full max-w-3xl space-y-5 shadow-2xl my-8">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+          <div className="bg-card text-foreground border border-border rounded-3xl p-6 w-full max-w-3xl space-y-5 shadow-2xl my-8">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-foreground">BGV Submissions — {reviewData.link.candidateName}</h3>
                 <p className="text-xs text-muted-foreground">{reviewData.link.candidateEmail} • Status: {reviewData.link.status}</p>
               </div>
-              <button onClick={() => setReviewData(null)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
+              <div className="flex items-center gap-2">
+                {displayedSubmissions.some((s: any) => s.fieldType === 'file' && s.fileUrl) && (
+                  <Button
+                    size="sm"
+                    disabled={isSavingVault}
+                    onClick={() => handleSaveToVault()}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold gap-1.5"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" /> {isSavingVault ? 'Saving...' : 'Save All Docs to Vault'}
+                  </Button>
+                )}
+                <button onClick={() => setReviewData(null)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
+              </div>
             </div>
 
+            {/* Multi-Version Selector */}
+            {Array.isArray(reviewData.versions) && reviewData.versions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-muted-foreground flex items-center gap-1">
+                  <History className="h-3.5 w-3.5" /> Submission Versions:
+                </span>
+                {reviewData.versions.map((v: any, idx: number) => (
+                  <button
+                    key={v.version}
+                    type="button"
+                    onClick={() => setActiveVersion(v.version)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+                      activeVersion === v.version
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-muted/50 text-foreground border-border hover:bg-muted'
+                    }`}
+                  >
+                    v{v.version}{idx === 0 ? ' (Latest)' : ''} • {new Date(v.submittedAt).toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="max-h-96 overflow-y-auto space-y-2.5 text-xs">
-              {reviewData.submissions.length === 0 ? (
+              {displayedSubmissions.length === 0 ? (
                 <p className="p-8 text-center text-muted-foreground">Candidate has not submitted details yet.</p>
               ) : (
-                reviewData.submissions.map((sub: any) => (
-                  <div key={sub.id} className="p-3.5 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                displayedSubmissions.map((sub: any) => (
+                  <div key={sub.id} className="p-3.5 rounded-xl border border-border bg-muted/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <input
                         type="checkbox"
@@ -488,17 +559,27 @@ export function BgvLinkBuilderTab() {
                       <div>
                         <p className="font-bold text-foreground flex items-center gap-2">
                           {sub.fieldLabel}
-                          <Badge variant="outline" className="text-[10px]">{sub.reviewStatus}</Badge>
+                          <Badge variant="outline" className="text-[10px] text-foreground">{sub.reviewStatus}</Badge>
                         </p>
                         {sub.fieldType === 'file' && sub.fileUrl ? (
-                          <a
-                            href={resolveFileUrl(sub.fileUrl)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-indigo-500 hover:underline font-mono text-[11px] flex items-center gap-1 mt-1"
-                          >
-                            <FileText className="h-3.5 w-3.5" /> {sub.fileName || 'View Document'} <ExternalLink className="h-3 w-3" />
-                          </a>
+                          <div className="flex items-center gap-3 mt-1">
+                            <a
+                              href={resolveFileUrl(sub.fileUrl)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-indigo-600 dark:text-indigo-400 hover:underline font-mono text-[11px] flex items-center gap-1 font-semibold"
+                            >
+                              <FileText className="h-3.5 w-3.5" /> {sub.fileName || 'View Document'} <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <button
+                              type="button"
+                              disabled={isSavingVault}
+                              onClick={() => handleSaveToVault(sub.id)}
+                              className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                            >
+                              <FolderPlus className="h-3 w-3" /> Save to Vault
+                            </button>
+                          </div>
                         ) : (
                           <p className="font-mono text-foreground mt-1">{sub.textValue || '—'}</p>
                         )}
@@ -514,7 +595,7 @@ export function BgvLinkBuilderTab() {
                           await openSubmissions(reviewData.link.id);
                           loadLinks();
                         }}
-                        className="h-7 px-2 text-[11px] text-emerald-500 border-emerald-500/30"
+                        className="h-7 px-2 text-[11px] text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Verify
                       </Button>
@@ -526,7 +607,7 @@ export function BgvLinkBuilderTab() {
                           await openSubmissions(reviewData.link.id);
                           loadLinks();
                         }}
-                        className="h-7 px-2 text-[11px] text-amber-500 border-amber-500/30"
+                        className="h-7 px-2 text-[11px] text-amber-600 dark:text-amber-400 border-amber-500/30"
                       >
                         <XCircle className="h-3.5 w-3.5 mr-1" /> Reject
                       </Button>
@@ -540,7 +621,7 @@ export function BgvLinkBuilderTab() {
                           await openSubmissions(reviewData.link.id);
                           loadLinks();
                         }}
-                        className="h-7 px-2 text-rose-500"
+                        className="h-7 px-2 text-rose-600 dark:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
@@ -551,9 +632,9 @@ export function BgvLinkBuilderTab() {
             </div>
 
             {/* Selective 1-2 Field Re-Request Bar */}
-            {reviewData.submissions.length > 0 && (
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3 text-xs">
-                <p className="font-bold text-amber-600 dark:text-amber-300">
+            {displayedSubmissions.length > 0 && (
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 space-y-3 text-xs">
+                <p className="font-bold text-amber-800 dark:text-amber-300">
                   Selective Re-Request ({selectedReRequestKeys.length} field(s) checked above)
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -561,7 +642,7 @@ export function BgvLinkBuilderTab() {
                     value={reRequestNote}
                     onChange={(e) => setReRequestNote(e.target.value)}
                     placeholder="Reason (e.g. PAN scan is blurry, please re-upload clear PDF)"
-                    className="flex-1"
+                    className="flex-1 bg-background text-foreground"
                   />
                   <Button
                     disabled={selectedReRequestKeys.length === 0 || isReRequesting}

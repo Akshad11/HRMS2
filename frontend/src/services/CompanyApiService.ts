@@ -866,6 +866,11 @@ export class CompanyApiService {
     const response = await apiClient.post(`/company/bgv/links/${linkId}/send-email`);
     return response.data;
   }
+
+  static async saveBgvToVault(linkId: string, subId?: string): Promise<any> {
+    const response = await apiClient.post(`/company/bgv/links/${linkId}/save-to-vault`, { subId });
+    return response.data;
+  }
 }
 
 export interface AttendanceSession {

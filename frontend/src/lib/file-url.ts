@@ -34,7 +34,7 @@ export function resolveFileUrl(rawUrl?: string | null): string {
   }
 
   // 3. If it's a bare storage path (e.g. portal-documents/..., tenants/..., policies-handbooks/...)
-  const knownStoragePrefixes = ['portal-documents/', 'tenants/', 'general/', 'policies-handbooks/', 'company-policies/'];
+  const knownStoragePrefixes = ['portal-documents/', 'tenants/', 'general/', 'policies-handbooks/', 'company-policies/', 'bgv/'];
   if (knownStoragePrefixes.some((p) => trimmed.startsWith(p))) {
     const cleanPath = trimmed.replace(/^\/+/, '');
     return `/api/v1/files/download/${cleanPath}`;

@@ -165,9 +165,13 @@ export class BgvService {
     const tokenMask = `bgv_****${rawToken.slice(-6)}`;
     const tokenEncrypted = this.encryptTokenSafe(rawToken);
 
-    const plainPassword =
-      dto.candidatePassword && String(dto.candidatePassword).trim().length >= 4
+    const rawCustomPwd =
+      dto.candidatePassword !== undefined && dto.candidatePassword !== null
         ? String(dto.candidatePassword).trim()
+        : '';
+    const plainPassword =
+      rawCustomPwd.length > 0
+        ? rawCustomPwd
         : `Rstx@${crypto.randomBytes(4).toString('hex')}`;
     const passwordHash = await bcrypt.hash(plainPassword, 10);
     const passwordEncrypted = this.encryptTokenSafe(plainPassword);
@@ -264,16 +268,35 @@ export class BgvService {
       include: {
         submissions: {
           where: { deletedAt: null },
-          orderBy: { createdAt: 'asc' },
+          orderBy: [{ version: 'desc' }, { createdAt: 'asc' }],
         },
       },
     });
     if (!link) throw new NotFoundException('BGV link not found');
+
+    const normalized = link.submissions.map((s) => ({
+      ...s,
+      fileUrl: s.fileUrl ? normalizeFileUrl(s.fileUrl) : null,
+    }));
+
+    const versionMap = new Map<number, { version: number; submittedAt: Date; items: any[] }>();
+    for (const s of normalized) {
+      const v = (s as any).version || 1;
+      if (!versionMap.has(v)) {
+        versionMap.set(v, { version: v, submittedAt: s.createdAt, items: [] });
+      }
+      versionMap.get(v)!.items.push(s);
+    }
+    const versions = Array.from(versionMap.values()).sort((a, b) => b.version - a.version);
+    const latestVersion = versions[0]?.version || 1;
+    const latestSubmissions = normalized.filter((s: any) => s.isLatest !== false && (s.version || 1) === latestVersion);
+
     return {
       link: {
         id: link.id,
         candidateName: link.candidateName,
         candidateEmail: link.candidateEmail,
+        employeeId: link.employeeId,
         formTitle: link.formTitle,
         formSchema: link.formSchema,
         status: link.status,
@@ -281,10 +304,8 @@ export class BgvService {
         reRequestNote: link.reRequestNote,
         lastReRequestedFields: link.lastReRequestedFields,
       },
-      submissions: link.submissions.map((s) => ({
-        ...s,
-        fileUrl: s.fileUrl ? normalizeFileUrl(s.fileUrl) : null,
-      })),
+      submissions: latestSubmissions,
+      versions,
     };
   }
 
@@ -398,17 +419,99 @@ export class BgvService {
     if (!link) throw new NotFoundException('BGV link not found');
     const rawToken = this.decryptTokenSafe(link.tokenEncrypted);
     if (!rawToken) throw new BadRequestException('Link token unavailable; please create a new link.');
+
+    // Resending unlocks the link for a fresh submission version and extends expiry if needed
+    const needsUnlock = ['Submitted', 'Completed', 'Expired'].includes(link.status) || link.expiresAt < new Date();
+    const nextExpiry = link.expiresAt < new Date() ? new Date(Date.now() + 7 * 86400000) : link.expiresAt;
+    if (needsUnlock) {
+      await this.prisma.bgvLink.update({
+        where: { id: link.id },
+        data: {
+          status: link.status === 'Partially_ReRequested' ? 'Partially_ReRequested' : 'Active',
+          expiresAt: nextExpiry,
+        },
+      });
+    }
+
+    const candidatePassword = this.decryptTokenSafe((link as any).passwordEncrypted);
     return this.dispatchEmail(
       tenantId,
       link.candidateEmail,
       link.candidateName,
       link.formTitle,
       this.buildCandidateUrl(rawToken, origin),
-      link.expiresAt,
+      nextExpiry,
       link.status === 'Partially_ReRequested',
       link.reRequestNote || undefined,
       Array.isArray(link.lastReRequestedFields) ? (link.lastReRequestedFields as string[]) : undefined,
+      candidatePassword,
     );
+  }
+
+  async saveToVault(tenantId: string, userId: string, linkId: string, subId?: string) {
+    const link = await this.prisma.bgvLink.findFirst({
+      where: { id: linkId, tenantId },
+      include: {
+        submissions: {
+          where: {
+            deletedAt: null,
+            fieldType: 'file',
+            ...(subId ? { id: subId } : { isLatest: true }),
+          },
+        },
+      },
+    });
+    if (!link) throw new NotFoundException('BGV link not found');
+
+    let targetEmployeeId = link.employeeId;
+    if (!targetEmployeeId) {
+      const matchedEmp = await this.prisma.employee.findFirst({
+        where: { tenantId, email: { equals: link.candidateEmail, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      targetEmployeeId = matchedEmp?.id || null;
+    }
+    if (!targetEmployeeId) {
+      throw new BadRequestException(
+        `No employee profile found for ${link.candidateEmail}. Create/onboard the employee first so BGV documents can be linked to their Document Vault dossier.`,
+      );
+    }
+
+    const fileSubs = link.submissions.filter((s) => s.fileUrl);
+    if (fileSubs.length === 0) {
+      throw new BadRequestException('No uploaded BGV documents found to save.');
+    }
+
+    const savedDocs = [];
+    for (const sub of fileSubs) {
+      const sizeStr = sub.fileSize ? `${(sub.fileSize / 1024).toFixed(1)} KB` : '0 KB';
+      const doc = await this.prisma.employeeDocument.create({
+        data: {
+          tenantId,
+          employeeId: targetEmployeeId,
+          title: `${link.candidateName} — ${sub.fieldLabel}`,
+          category: 'BGV_VERIFICATION',
+          subCategory: sub.fieldLabel,
+          fileUrl: sub.fileUrl!,
+          fileName: sub.fileName || `${sub.fieldKey}.pdf`,
+          fileSize: sizeStr,
+          mimeType: sub.mimeType || 'application/pdf',
+          confidentialityLevel: 'STRICTLY_CONFIDENTIAL_HR',
+          verificationStatus: sub.reviewStatus === 'Verified' ? 'VERIFIED' : 'PENDING_REVIEW',
+          uploadedById: isUuid(userId) ? userId : undefined,
+          verifiedById: sub.reviewStatus === 'Verified' && isUuid(userId) ? userId : undefined,
+          verifiedAt: sub.reviewStatus === 'Verified' ? new Date() : undefined,
+        },
+      });
+      savedDocs.push(doc);
+    }
+
+    await this.logAudit(tenantId, userId, 'BGV_SAVED_TO_VAULT', 'BgvLink', linkId, undefined, {
+      employeeId: targetEmployeeId,
+      savedCount: savedDocs.length,
+    });
+
+    return { savedCount: savedDocs.length, employeeId: targetEmployeeId };
   }
 
   private async dispatchEmail(
@@ -623,75 +726,86 @@ export class BgvService {
       fileMap.set(f.fieldname, f);
     }
 
+    const latestAgg = await this.prisma.bgvSubmission.aggregate({
+      where: { bgvLinkId: link.id },
+      _max: { version: true },
+    });
+    const nextVersion = (latestAgg._max.version || 0) + 1;
+
+    // Validate required fields before uploading
+    const uploadedEntries: Array<{ field: BgvFieldDef; file: Express.Multer.File }> = [];
+    const textEntries: Array<{ field: BgvFieldDef; val: string }> = [];
+
     for (const field of targetFields) {
       if (field.type === 'file') {
         const uploaded = fileMap.get(field.key);
         if (field.required && !uploaded) {
           throw new BadRequestException(`Missing required document: ${field.label}`);
         }
-        if (uploaded) {
-          const safeName = uploaded.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-          const fileUrl = await this.storageProvider.uploadFile(
-            uploaded.buffer,
-            `bgv/${link.tenantId}/${link.id}/${Date.now()}_${safeName}`,
-            uploaded.mimetype,
-          );
-          await this.prisma.bgvSubmission.upsert({
-            where: { bgvLinkId_fieldKey: { bgvLinkId: link.id, fieldKey: field.key } },
-            update: {
-              fieldLabel: field.label,
-              fieldType: 'file',
-              fileUrl,
-              fileName: uploaded.originalname,
-              mimeType: uploaded.mimetype,
-              fileSize: uploaded.size,
-              reviewStatus: 'Pending',
-              rejectionReason: null,
-              deletedAt: null,
-            },
-            create: {
-              tenantId: link.tenantId,
-              bgvLinkId: link.id,
-              fieldKey: field.key,
-              fieldLabel: field.label,
-              fieldType: 'file',
-              fileUrl,
-              fileName: uploaded.originalname,
-              mimeType: uploaded.mimetype,
-              fileSize: uploaded.size,
-              reviewStatus: 'Pending',
-            },
-          });
-        }
+        if (uploaded) uploadedEntries.push({ field, file: uploaded });
       } else {
         const val = (bodyFields?.[field.key] ?? '').toString().trim();
         if (field.required && !val) {
           throw new BadRequestException(`Missing required field: ${field.label}`);
         }
-        if (val) {
-          await this.prisma.bgvSubmission.upsert({
-            where: { bgvLinkId_fieldKey: { bgvLinkId: link.id, fieldKey: field.key } },
-            update: {
-              fieldLabel: field.label,
-              fieldType: field.type,
-              textValue: val,
-              reviewStatus: 'Pending',
-              rejectionReason: null,
-              deletedAt: null,
-            },
-            create: {
-              tenantId: link.tenantId,
-              bgvLinkId: link.id,
-              fieldKey: field.key,
-              fieldLabel: field.label,
-              fieldType: field.type,
-              textValue: val,
-              reviewStatus: 'Pending',
-            },
-          });
-        }
+        if (val) textEntries.push({ field, val });
       }
     }
+
+    // Mark previous versions of submitted fields as non-latest
+    const submittedKeys = [
+      ...uploadedEntries.map((u) => u.field.key),
+      ...textEntries.map((t) => t.field.key),
+    ];
+    if (submittedKeys.length > 0) {
+      await this.prisma.bgvSubmission.updateMany({
+        where: { bgvLinkId: link.id, fieldKey: { in: submittedKeys }, isLatest: true },
+        data: { isLatest: false },
+      });
+    }
+
+    // Parallel file uploads for fast multi-document submission
+    await Promise.all([
+      ...uploadedEntries.map(async ({ field, file }) => {
+        const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const fileUrl = await this.storageProvider.uploadFile(
+          file.buffer,
+          `tenants/${link.tenantId}/bgv/${link.id}/${Date.now()}_${safeName}`,
+          file.mimetype,
+        );
+        return this.prisma.bgvSubmission.create({
+          data: {
+            tenantId: link.tenantId,
+            bgvLinkId: link.id,
+            version: nextVersion,
+            isLatest: true,
+            fieldKey: field.key,
+            fieldLabel: field.label,
+            fieldType: 'file',
+            fileUrl,
+            fileName: file.originalname,
+            mimeType: file.mimetype,
+            fileSize: file.size,
+            reviewStatus: 'Pending',
+          },
+        });
+      }),
+      ...textEntries.map(({ field, val }) =>
+        this.prisma.bgvSubmission.create({
+          data: {
+            tenantId: link.tenantId,
+            bgvLinkId: link.id,
+            version: nextVersion,
+            isLatest: true,
+            fieldKey: field.key,
+            fieldLabel: field.label,
+            fieldType: field.type,
+            textValue: val,
+            reviewStatus: 'Pending',
+          },
+        }),
+      ),
+    ]);
 
     await this.prisma.bgvLink.update({
       where: { id: link.id },

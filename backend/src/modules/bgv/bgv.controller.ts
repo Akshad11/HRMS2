@@ -156,6 +156,22 @@ export class BgvController {
       this.resolveOrigin(origin, fHost, fProto),
     );
   }
+
+  @Post('links/:id/save-to-vault')
+  @Permissions('hr.manage', 'employee_docs.upload', 'bgv.manage')
+  async saveToVault(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { subId?: string },
+    @Headers('x-tenant-id') headerTenantId?: string,
+  ) {
+    return this.bgvService.saveToVault(
+      this.resolveTenantId(user, headerTenantId),
+      user?.id,
+      id,
+      body?.subId,
+    );
+  }
 }
 
 @Controller('public/bgv')

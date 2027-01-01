@@ -1045,6 +1045,8 @@ model BgvSubmission {
   id              String    @id @default(uuid()) @db.Uuid
   tenantId        String    @map("tenant_id") @db.Uuid
   bgvLinkId       String    @map("bgv_link_id") @db.Uuid
+  version         Int       @default(1)
+  isLatest        Boolean   @default(true) @map("is_latest")
   fieldKey        String    @map("field_key")
   fieldLabel      String    @map("field_label")
   fieldType       String    @default("text") // text, date, file
@@ -1063,9 +1065,8 @@ model BgvSubmission {
 
   bgvLink BgvLink @relation(fields: [bgvLinkId], references: [id], onDelete: Cascade)
 
-  @@unique([bgvLinkId, fieldKey])
   @@index([tenantId])
-  @@index([bgvLinkId])
+  @@index([bgvLinkId, version])
   @@map("bgv_submissions")
 }
 

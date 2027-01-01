@@ -74,6 +74,17 @@ const CATEGORY_MAP: Record<string, { label: string; subCategories: string[] }> =
       'Background Verification (BGV) Report',
     ],
   },
+  BGV_VERIFICATION: {
+    label: 'BGV Candidate Verification Docs',
+    subCategories: [
+      'PAN Card Scan (PDF/Image)',
+      'Aadhaar Card Masked Copy (PDF/Image)',
+      'Highest Education Degree / Marksheet',
+      'Previous Relieving / Experience Letter',
+      'Cancelled Cheque / Bank Passbook',
+      'Custom BGV Document',
+    ],
+  },
   COMPENSATION_PROGRESSION: {
     label: 'Compensation & Progression',
     subCategories: [

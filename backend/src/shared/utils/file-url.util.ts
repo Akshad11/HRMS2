@@ -57,7 +57,7 @@ export function normalizeFileUrl(rawUrl?: string | null): string {
   }
 
   // 3. If it's a bare relative storage path (e.g. portal-documents/..., tenants/..., general/...)
-  const knownStoragePrefixes = ['portal-documents/', 'tenants/', 'general/', 'policies-handbooks/', 'company-policies/'];
+  const knownStoragePrefixes = ['portal-documents/', 'tenants/', 'general/', 'policies-handbooks/', 'company-policies/', 'bgv/'];
   if (knownStoragePrefixes.some((p) => trimmed.startsWith(p))) {
     const cleanPath = trimmed.replace(/^\/+/, '');
     if (cleanBase) {

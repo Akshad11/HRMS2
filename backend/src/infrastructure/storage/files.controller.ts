@@ -119,7 +119,10 @@ export class FilesController {
     }
 
     if (!user?.isRootSeed) {
-      if (!user?.tenantId || !decodedPath.startsWith(`tenants/${user.tenantId}/`)) {
+      const allowedTenantPrefix =
+        user?.tenantId &&
+        (decodedPath.startsWith(`tenants/${user.tenantId}/`) || decodedPath.startsWith(`bgv/${user.tenantId}/`));
+      if (!allowedTenantPrefix) {
         throw new ForbiddenException('Access denied: file belongs to another tenant or restricted scope.');
       }
     }

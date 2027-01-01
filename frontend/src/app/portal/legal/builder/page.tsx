@@ -454,7 +454,7 @@ export default function LegalBuilderPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="min-h-screen bg-background text-foreground p-4 sm:p-6 lg:p-8 space-y-6">
       <PageHeader
         title="Contract & Policy Template Builder"
         description="Design legal agreement templates, customize text for specific employees, manage multi-page documents, and dispatch directly to employees."
@@ -463,14 +463,14 @@ export default function LegalBuilderPage() {
       <LegalStatsHeader />
 
       {/* Target Employee Binding Toolbar */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-xl">
+      <div className="bg-card border border-border rounded-2xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-xl">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+          <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
             <Users className="h-5 w-5" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-slate-100">Select Target Employee for Document</h4>
-            <p className="text-xs text-slate-400">Auto-populates tokens and prepares direct employee delivery</p>
+            <h4 className="text-sm font-bold text-foreground">Select Target Employee for Document</h4>
+            <p className="text-xs text-muted-foreground">Auto-populates tokens and prepares direct employee delivery</p>
           </div>
         </div>
 
@@ -478,7 +478,7 @@ export default function LegalBuilderPage() {
           <select
             value={selectedEmployeeId}
             onChange={(e) => handleSelectEmployee(e.target.value)}
-            className="h-10 rounded-xl bg-slate-950 border border-indigo-500/40 text-white text-xs px-3 font-bold cursor-pointer hover:border-indigo-400 focus:outline-none min-w-[240px]"
+            className="h-10 rounded-xl bg-background border border-indigo-500/40 text-foreground text-xs px-3 font-bold cursor-pointer hover:border-indigo-400 focus:outline-none min-w-[240px]"
           >
             <option value="">-- Choose Target Employee --</option>
             {employees.map((emp) => (
@@ -500,9 +500,9 @@ export default function LegalBuilderPage() {
       {/* Grid: Template Sidebar + Visual Builder */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Sidebar: Preset Templates */}
-        <div className="lg:col-span-3 rounded-2xl bg-slate-900/60 backdrop-blur-xl border border-slate-800 p-4 shadow-xl space-y-4">
+        <div className="lg:col-span-3 rounded-2xl bg-card border border-border p-4 shadow-xl space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-slate-200">Template Library</h4>
+            <h4 className="text-sm font-bold text-foreground">Template Library</h4>
             <Button onClick={handleSelectCustomDocument} size="sm" className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs gap-1">
               <FilePlus className="h-3.5 w-3.5" /> Custom
             </Button>

@@ -30,6 +30,12 @@ export default function PublicBgvCandidatePage() {
     if (!token) return;
     const saved = typeof window !== 'undefined' ? sessionStorage.getItem(`bgv_session_${token}`) || '' : '';
     if (saved) setSessionToken(saved);
+    if (typeof window !== 'undefined') {
+      try {
+        const draft = localStorage.getItem(`bgv_draft_${token}`);
+        if (draft) setTextValues(JSON.parse(draft));
+      } catch {}
+    }
     setLoading(true);
     apiClient
       .get(`/public/bgv/${encodeURIComponent(token)}`, {
@@ -119,6 +125,9 @@ export default function PublicBgvCandidatePage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(Array.isArray(data?.message) ? data.message.join(', ') : data?.message || `Upload failed (${res.status})`);
+      }
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(`bgv_draft_${token}`);
       }
       setSubmitted(true);
     } catch (err: any) {
@@ -309,7 +318,15 @@ export default function PublicBgvCandidatePage() {
                     value={textValues[field.key] || ''}
                     onChange={(e) => {
                       const val = e.target.value;
-                      setTextValues((prev) => ({ ...prev, [field.key]: val }));
+                      setTextValues((prev) => {
+                        const next = { ...prev, [field.key]: val };
+                        if (typeof window !== 'undefined') {
+                          try {
+                            localStorage.setItem(`bgv_draft_${token}`, JSON.stringify(next));
+                          } catch {}
+                        }
+                        return next;
+                      });
                       if (val.trim()) {
                         setFieldErrors((prev) => {
                           const next = { ...prev };
