@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { CompanyApiService } from '@/services/CompanyApiService';
+import apiClient from '@/lib/api-client';
 import { useNotificationStore } from '@/stores/useNotificationStore';
 import { resolveFileUrl } from '@/lib/file-url';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,8 @@ import {
   Ban,
   FolderPlus,
   History,
+  AlertTriangle,
+  Download,
 } from 'lucide-react';
 
 interface BgvFieldDef {
@@ -72,6 +75,55 @@ export function BgvLinkBuilderTab() {
   const [reRequestNote, setReRequestNote] = useState('');
   const [isReRequesting, setIsReRequesting] = useState(false);
   const [isSavingVault, setIsSavingVault] = useState(false);
+  const [docPreview, setDocPreview] = useState<{
+    url?: string;
+    fileName: string;
+    mimeType: string;
+    error?: string;
+    loading?: boolean;
+  } | null>(null);
+
+  const closeDocPreview = () => {
+    if (docPreview?.url) URL.revokeObjectURL(docPreview.url);
+    setDocPreview(null);
+  };
+
+  const handleOpenDocument = async (sub: any) => {
+    const resolved = resolveFileUrl(sub.fileUrl);
+    setDocPreview({
+      fileName: sub.fileName || 'BGV Document',
+      mimeType: sub.mimeType || 'application/octet-stream',
+      loading: true,
+    });
+    try {
+      // Strip leading /api/v1 if apiClient baseURL already includes /api/v1
+      const reqPath = resolved.startsWith('/api/v1/') ? resolved.replace(/^\/api\/v1/, '') : resolved;
+      const res = await apiClient.get(reqPath, { responseType: 'blob' });
+      const blob = res.data as Blob;
+      const mime = sub.mimeType || blob.type || 'application/octet-stream';
+      const blobUrl = URL.createObjectURL(new Blob([blob], { type: mime }));
+      setDocPreview({
+        url: blobUrl,
+        fileName: sub.fileName || 'BGV Document',
+        mimeType: mime,
+        loading: false,
+      });
+    } catch (err: any) {
+      let errText = err?.response?.data?.message || err?.message || 'Unable to load document.';
+      if (err?.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await err.response.data.text());
+          errText = parsed?.message || errText;
+        } catch {}
+      }
+      setDocPreview({
+        fileName: sub.fileName || 'BGV Document',
+        mimeType: sub.mimeType || '',
+        error: errText,
+        loading: false,
+      });
+    }
+  };
 
   const loadLinks = async () => {
     setLoading(true);
@@ -563,14 +615,13 @@ export function BgvLinkBuilderTab() {
                         </p>
                         {sub.fieldType === 'file' && sub.fileUrl ? (
                           <div className="flex items-center gap-3 mt-1">
-                            <a
-                              href={resolveFileUrl(sub.fileUrl)}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDocument(sub)}
                               className="text-indigo-600 dark:text-indigo-400 hover:underline font-mono text-[11px] flex items-center gap-1 font-semibold"
                             >
                               <FileText className="h-3.5 w-3.5" /> {sub.fileName || 'View Document'} <ExternalLink className="h-3 w-3" />
-                            </a>
+                            </button>
                             <button
                               type="button"
                               disabled={isSavingVault}
@@ -653,6 +704,60 @@ export function BgvLinkBuilderTab() {
                     {isReRequesting ? 'Sending...' : `Re-Request Selected (${selectedReRequestKeys.length})`}
                   </Button>
                 </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* DOCUMENT PREVIEW & ERROR MODAL */}
+      {docPreview && (
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card text-foreground border border-border rounded-3xl p-6 w-full max-w-3xl space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <h3 className="text-sm font-extrabold text-foreground truncate">{docPreview.fileName}</h3>
+              </div>
+              <div className="flex items-center gap-2">
+                {docPreview.url && (
+                  <a
+                    href={docPreview.url}
+                    download={docPreview.fileName}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download
+                  </a>
+                )}
+                <button onClick={closeDocPreview} className="text-muted-foreground hover:text-foreground">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {docPreview.loading && (
+              <div className="p-12 text-center text-xs text-muted-foreground font-mono">
+                Loading encrypted document securely...
+              </div>
+            )}
+
+            {docPreview.error && (
+              <div className="p-6 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-300 dark:border-rose-500/30 text-center space-y-3">
+                <AlertTriangle className="h-10 w-10 text-rose-600 dark:text-rose-400 mx-auto" />
+                <p className="text-sm font-bold text-rose-800 dark:text-rose-300">Unable to Open Document</p>
+                <p className="text-xs text-rose-700 dark:text-rose-200">{docPreview.error}</p>
+                <Button size="sm" variant="outline" onClick={closeDocPreview} className="text-foreground">
+                  Close
+                </Button>
+              </div>
+            )}
+
+            {docPreview.url && !docPreview.loading && !docPreview.error && (
+              <div className="rounded-2xl overflow-hidden border border-border bg-muted/20 flex items-center justify-center max-h-[70vh]">
+                {docPreview.mimeType.startsWith('image/') ? (
+                  <img src={docPreview.url} alt={docPreview.fileName} className="max-h-[68vh] w-auto object-contain" />
+                ) : (
+                  <iframe src={docPreview.url} title={docPreview.fileName} className="w-full h-[68vh]" />
+                )}
               </div>
             )}
           </div>
